@@ -122,5 +122,5 @@ npm install
 npm run dev      # app
 npm test         # unit tests
 npm run eval     # recall / precision
-npm run build    # production build (Vercel: root = app/)
+npm run build    # production build (Netlify: netlify.toml at repo root builds app/)
 ```

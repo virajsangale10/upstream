@@ -3,7 +3,7 @@
 > **Fix payroll at the source, not on payday.**
 > Sentry for payroll: catches errors the moment an input changes, groups repeat errors into incidents with a root cause, and checks every salary change for pay-equity risk under the EU Pay Transparency Directive.
 
-**Author:** Viraj Sangale · **Status:** v2 (replaces "PayrollGuard") · **Date:** Nov 2026
+**Author:** Viraj Sangale · **Status:** v3 (easier to use; v2 replaced "PayrollGuard") · **Date:** Dec 2026
 
 ---
 
@@ -69,6 +69,32 @@ Every input **event** (hire, leaver, salary change, bonus, leave, bank change, c
 - **Shift-left score:** % of errors caught ≥ 5 days before cutoff.
 - **Repeat-error rate**, hero saves per cycle, incidents per 100 employees, by country and input source.
 
+### v3: easy to use, details when you want them
+
+**Why v3.** The checks worked, but the v2 app was hard to use:
+
+| Problem in v2 | What v3 does |
+|---|---|
+| No home. The list of pay changes was hidden behind a back arrow | **To do** is the home page, most urgent first |
+| Approve was greyed out, and the way forward sat in a side panel | Each problem shows its options: fix it, give a reason, or send it back |
+| The suggested amount was only text | One click applies the fix and runs the checks again |
+| Codes everywhere (`Art. 10`, `MiLoG`, `L4`) | Plain words first. Codes and maths sit in details you open |
+| Draft reasons stated facts nobody had entered | The app asks for the fact and the person types it |
+| No undo, and a refresh lost the work | Undo on every decision, and work is saved in the browser |
+| Pay gaps and law changes only showed numbers | Each has a next step: write a reason, or create the raises |
+
+**Rules for every screen**
+1. The answer first, then the options, then the details.
+2. One main button. If it can't be used, the screen says why.
+3. A "must fix" can't be approved. A "decide" needs a reason or a clear choice. "Ready" needs one click.
+4. Changing the pay or the date clears earlier reasons, because they were given for other numbers.
+5. Every fix is re-checked before it is offered.
+6. If a group has fewer than 3 men or 3 women, hide its average pay so nobody's pay can be guessed.
+
+**Screens:** To do · Pay change · New pay change (raise, or hire/offer) · Law changes · Pay gaps · Rule book · Welcome · Help. Layouts are in [STITCH_PROMPTS.md](STITCH_PROMPTS.md).
+
+---
+
 ## 5. Where AI fits (and where it doesn't)
 | AI does | AI never does |
 |---|---|
@@ -87,21 +113,24 @@ v1: all AI is **stubbed behind interfaces** (`RootCauseClassifier`, `Narrator`, 
 | Effort | Hero saves per cycle | −70% |
 | Compliance | EU pay changes with a recorded justification when a gap trigger fires | 100% |
 | Quality | False-positive rate of change-time checks | < 10% (input owners stop reading noisy alerts) |
+| Ease of use | First-time users who settle the sample raise without help | 9 of 10, in under 2 minutes |
 | Guardrail | Pay changed or blocked without a human | 0 |
 
 ## 7. MVP scope (portfolio build)
 **In**
-- Fake company: 600 employees, 7 countries (IN, US, UK, DE, ES, NL, SG), 6 months of input events and runs, ~40 planted errors across categories (incl. repeats).
-- Event feed + change-time checks (10 rules) + routing to the input owner.
-- Incident inbox with fingerprint grouping, root cause, repeat count, postmortem draft.
-- Rule packs for 3 countries + one rule change (Spain 14 payments) with affected-employee list.
-- Pay-equity guard on salary changes in DE/ES/NL + readiness report.
-- Cycle-health dashboard.
+- Made-up company: 330 employees in 4 countries (DE, ES, NL, IN), with 32 planted errors.
+- Checks on every raise and offer, using the law in force on the start date.
+- To-do list, one-click fixes, written reasons, send back, undo, saved work.
+- Law changes with the people affected and the cost. Create raises for many people at once; minijobs are decided one by one.
+- Pay gaps by job group, with "write a reason" or "cost to close the gap", and a report preview.
+- Rule book with sources.
 
-**Out (later)**: real HRIS/EOR integrations, learned anomaly models, full statutory calculations, employee self-service.
+**Out (later)**: incidents and root cause (pillar 2), cycle-health dashboard, bonus, leave and bank changes, real HRIS/EOR integrations, learned anomaly models, full statutory calculations, employee self-service.
 
 ## 8. Key flows
-1. **Manager enters a raise** for a DE engineer → check passes on payroll but **pay-equity guard fires** (gap in level L4 goes from 3.8% → 6.1%) → manager adds justification or adjusts → stored as evidence.
+Flow 1 is in the MVP. Flows 2 to 4 show the full product and come later.
+
+1. **Manager enters a raise** for Lena Fischer (€72,000 → €84,000). The pay gap in level 4, Germany, would go from 4.6% to 6.2% → change pay to €73,900 (gap 4.9%), write a reason, or send it back → the choice is saved.
 2. **HR enters a leaver** with a date after cutoff → change-time check → message to the HR partner with a fix → fixed 9 days before cutoff → counted as shift-left.
 3. **Payroll lead opens Incidents** → "Bonus double-counted, UK, 3rd time" → root cause: manual override in provider file → postmortem draft → fix: lock that field.
 4. **Rule change** (Spain moves to 14 payments for new contracts) → radar lists 12 affected joiners → payroll lead approves updates before the run.

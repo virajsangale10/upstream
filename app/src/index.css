@@ -1,26 +1,30 @@
 @import "tailwindcss";
 
-/* Tokens from the Figma file "UPSTREAM UI" */
+/* Tokens from the Figma section "UPSTREAM UI - V2" */
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-canvas: #f7faf8;
-  --color-line: #bdc9c6;
+  --color-line: #dde5e2;
   --color-ink: #181c1c;
   --color-ink-2: #3e4947;
-  --color-ink-3: #6e7977;
+  --color-ink-3: #5f6b69;
   --color-brand: #005c55;
-  --color-brand-soft: #c5e6e1;
-  --color-chip: #ebefed;
-  --color-subtle: #f1f4f3;
-  --color-track: #e5e9e7;
+  --color-brand-soft: #e3f2ef;
+  --color-chip: #eef1ef;
+  --color-subtle: #f7faf8;
+  --color-track: #eef1ef;
   --color-amber-bg: #fef3c7;
-  --color-amber: #d97706;
-  --color-amber-ink: #78350f;
+  --color-amber: #b45309;
+  --color-amber-ink: #b45309;
   --color-amber-text: #b45309;
+  --color-stop: #b91c1c;
+  --color-stop-bg: #fef2f2;
 }
 
-body { @apply bg-canvas text-ink antialiased; font-family: var(--font-sans); }
-.display { font-family: var(--font-serif); font-weight: 400; letter-spacing: -0.15px; }
+body { @apply bg-canvas text-ink antialiased; font-family: var(--font-sans); font-size: 15px; line-height: 22px; font-variant-numeric: tabular-nums; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+.display { font-family: var(--font-serif); font-weight: 400; letter-spacing: -0.25px; }

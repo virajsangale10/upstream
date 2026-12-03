@@ -1,234 +1,220 @@
-// Rule-Change Radar: matches Figma frame "Rule-Change Radar" (UPSTREAM UI).
+// Law changes. Figma: 13:1248.
 import { useMemo, useState, type ReactNode } from 'react'
-import { allReadiness, deMinWageImpact, inWagesImpact } from '../engine/readiness'
+import { ArrowRight, CircleCheck, Clock } from 'lucide-react'
+import type { PayChange } from '../domain/types'
+import { allReadiness, deMinWageImpact, inWagesImpact, type WageImpact } from '../engine/readiness'
 import { narrator } from '../narrator/narrator'
-import { AS_OF, nextVersion, ruleById, versionAt } from '../rules/packs'
-import { cn, fmtDate, money } from '../lib'
+import { AS_OF, ruleById } from '../rules/packs'
+import { cn, COUNTRY_NAME, fmtDate, money } from '../lib'
 import { useStore } from '../state/store'
-import { Card, DotChip, MonoChip, OutlineButton, PageHeader, TopNav } from '../components/ui'
-
-type Key = 'de' | 'eu' | 'in'
+import { Card, PageHeader, Primary, Shell, Status, TextLink } from '../components/ui'
 
 export default function RuleRadar() {
-  const { employees, justifications, newTicket, go } = useStore()
-  const [sel, setSel] = useState<Key>('de')
-  const [showAll, setShowAll] = useState(false)
-
-  const de = useMemo(() => deMinWageImpact(employees, AS_OF)!, [employees])
+  const { employees, justifications, tickets, newTicket, bulkTickets, open, go, detailed } = useStore()
+  const [card, setCard] = useState<'de' | 'in' | null>('de')
+  const [miniOnly, setMiniOnly] = useState(false)
+  const [all, setAll] = useState(false)
+  const de = useMemo(() => deMinWageImpact(employees, AS_OF), [employees])
   const eu = useMemo(() => allReadiness(employees, justifications, AS_OF), [employees, justifications])
   const ind = useMemo(() => inWagesImpact(employees, AS_OF), [employees])
-  const euFirst = ruleById('EU_PTD_ART9_150').versions[0].effectiveFrom
-  const euInScope = eu.filter((x) => x.band.firstReport === euFirst)
-  const overUnjustified = eu.reduce((s, x) => s + x.over - x.justified, 0)
-  const inTotal = employees.filter((e) => e.country === 'IN').length
 
-  const markers: { key: Key; date: string; label: string }[] = [
-    { key: 'de', date: fmtDate(de.effectiveFrom), label: `${fmtDate(de.effectiveFrom)} · DE minimum wage ${money(de.from, 'EUR', 2)} → ${money(de.to, 'EUR', 2)}/h` },
-    { key: 'eu', date: fmtDate(euFirst), label: `${fmtDate(euFirst)} · EU pay-gap reports due (150+ employees)` },
-    { key: 'in', date: 'Date pending', label: 'India labour code rules: date pending' },
-  ]
+  const ticketFor = (id: string) => tickets.find((t) => t.change.employee.id === id && t.status !== 'approved')
+  const toChange = (r: WageImpact): PayChange => ({ kind: 'raise', employee: r.employee, newAnnualPay: r.requiredAnnualPay, // Anyone already below today's minimum can't wait for the new rate.
+    effectiveDate: r.hourly < de!.from ? '2026-12-01' : de!.effectiveFrom, enteredBy: 'You' })
+  const rows = de?.rows ?? []
+  const raises = rows.filter((r) => !r.exceedsMinijob && !ticketFor(r.employee.id))
+  const minis = rows.filter((r) => r.exceedsMinijob)
+  const list = miniOnly ? minis : rows
+  // First three, plus the first person who is already on the list.
+  const listed = list.slice(3).find((r) => ticketFor(r.employee.id)) ?? list[3]
+  const shown = all || detailed || miniOnly ? list : [...list.slice(0, 3), ...(listed ? [listed] : [])]
+
+  const euFirst = ruleById('EU_PTD_ART9_150').versions[0].effectiveFrom
+  const inScope = eu.filter((x) => x.band.firstReport === euFirst)
+  const noReason = eu.reduce((s, x) => s + x.over - x.justified, 0)
 
   return (
-    <div className="min-h-screen bg-canvas">
-      <TopNav chip="DE · EU · IN" />
-      <main className="mx-auto flex max-w-[1280px] flex-col gap-6 px-6 pt-8 pb-24">
-        <PageHeader title="Rule-Change Radar" sub="Upcoming law changes that affect your next payroll runs." />
+    <Shell>
+      <PageHeader title="What's changing, and who it affects" sub="3 changes are coming up." />
 
-        {/* Timeline */}
-        <Card className="p-[17px]">
-          <div className="relative grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="absolute top-[14px] right-6 left-6 hidden h-px bg-line md:block" />
-            {markers.map((m) => {
-              const on = sel === m.key
-              return (
-                <button
-                  key={m.key}
-                  onClick={() => {
-                    setSel(m.key)
-                    setShowAll(false)
-                  }}
-                  className={cn('relative flex flex-col items-start gap-2 rounded-xl border p-[13px] text-left', on ? 'border-brand bg-subtle' : 'border-line bg-white hover:bg-subtle')}
-                >
-                  <span className="flex items-center gap-2">
-                    <span className={cn('size-3 rounded-full', on ? 'bg-brand shadow-[0_0_0_4px_#c5e6e1]' : 'bg-ink-3')} />
-                    <MonoChip className={on ? 'border border-line bg-white px-[9px] py-[3px] text-ink' : ''}>{m.date}</MonoChip>
-                  </span>
-                  <span className={cn('text-[13px] leading-[18px]', on ? 'text-ink' : 'text-ink-2')}>{m.label}</span>
-                </button>
-              )
-            })}
-          </div>
-        </Card>
+      <Change
+        date={de ? fmtDate(de.effectiveFrom) : ''}
+        title="German minimum wage goes up"
+        tag="Confirmed"
+        open={card === 'de'}
+        onToggle={() => setCard(card === 'de' ? null : 'de')}
+        summary={`${rows.length} people are below it.`}
+        link="See who"
+      >
+        {de && (
+          <>
+            <p className="display text-[32px] leading-[38px]">
+              {money(de.from, 'EUR', 2)} → {money(de.to, 'EUR', 2)} an hour
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {[`${rows.length} people are below it`, `+${money(de.totalCost)} a year`, `${minis.length} of them have minijobs`].map((x) => (
+                <p key={x} className="rounded-lg border border-line bg-canvas px-4 py-3 text-[14px] leading-5 font-medium">
+                  {x}
+                </p>
+              ))}
+            </div>
+            {raises.length > 0 ? (
+              <div>
+                <Primary onClick={() => bulkTickets(raises.map(toChange), 'You')}>
+                  Create {raises.length} raise{raises.length === 1 ? '' : 's'}
+                </Primary>
+              </div>
+            ) : (
+              <p className="text-ink-2">No raises left to create. The rest are on your list or have minijobs.</p>
+            )}
+            {rows.some((r) => r.hourly < de.from) && <p className="text-[14px] leading-5 text-stop">{rows.filter((r) => r.hourly < de.from).length} are below today's minimum too, so their raise starts now (1 Dec 2026).</p>}
+            {minis.length > 0 && (
+              <p className="text-[14px] leading-5 text-ink-2">
+                The other {minis.length} have minijobs. A raise would take them over the {money(de.limit)} monthly limit, so decide each one.{' '}
+                <TextLink onClick={() => setMiniOnly(!miniOnly)}>{miniOnly ? `Show everyone (${rows.length})` : `Decide ${minis.length} minijobs`}</TextLink>
+              </p>
+            )}
+            <Table head={['Name', 'Now', 'Needs', 'Cost a year', 'Action']}>
+              {shown.map((r) => {
+                const tk = ticketFor(r.employee.id)
+                return (
+                  <tr key={r.employee.id} className="border-t border-line">
+                    <td className="py-3 pr-3">
+                      <span className="flex flex-wrap items-center gap-2 font-semibold">
+                        {r.employee.name}
+                        {r.hourly < de.from && <Status g="fix" label="Too low today" />}
+                        {r.exceedsMinijob && <Status g="decide" label="Minijob" />}
+                      </span>
+                      {detailed && (
+                        <span className="text-[13px] text-ink-2">
+                          {r.employee.role}, {r.employee.weeklyHours} hours a week
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3">{money(r.hourly, 'EUR', 2)}</td>
+                    <td className="px-3">{money(r.required, 'EUR', 2)}</td>
+                    <td className="px-3">{money(r.annualCost)}</td>
+                    <td className="py-3 pl-3 text-right whitespace-nowrap">
+                      {tk ? <TextLink className="text-ink-2" onClick={() => open(tk.id)}>Open, already on your list</TextLink> : <TextLink onClick={() => newTicket(toChange(r))}>{r.exceedsMinijob ? 'Decide' : 'Create raise'}</TextLink>}
+                    </td>
+                  </tr>
+                )
+              })}
+            </Table>
+            {!detailed && !miniOnly && list.length > 4 && <TextLink className="sm:-ml-[144px]" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</TextLink>}
+            {detailed && <Source id="DE_MIN_WAGE" text={narrator.radarSummary({ kind: 'de_min_wage', from: de.from, to: de.to, effective: de.effectiveFrom, affected: rows.length, minijobsOver: minis.length, limit: de.limit })} />}
+          </>
+        )}
+      </Change>
 
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          {/* Main card */}
-          <Card className="overflow-hidden lg:col-span-9">
-            {sel === 'de' && (
-              <Detail
-                title={`Germany minimum wage → ${money(de.to, 'EUR', 2)}/h`}
-                cite="MiLoG · §1"
-                stats={[
-                  [String(de.rows.length), 'employees affected'],
-                  [`+${money(de.totalCost)}`, 'annual cost'],
-                  [String(de.minijobsOver), `minijobs exceed ${money(de.limit)} limit`, true],
-                ]}
-                head={['Employee', 'Role', 'Contract hours', 'Current hourly rate', 'Required rate', 'Gap', 'Action']}
-                right={[2, 3, 4, 5, 6]}
-                rows={(showAll ? de.rows : de.rows.slice(0, 8)).map((r) => [
-                  <b className="font-semibold text-ink">{r.employee.name}</b>,
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    {r.employee.role}
-                    {r.hourly < de.from && <MonoChip className="bg-red-50 text-red-800">below {money(de.from, 'EUR', 2)} today</MonoChip>}
-                    {r.exceedsMinijob && <MonoChip className="bg-amber-bg text-amber-ink">over {money(de.limit)}/mo</MonoChip>}
-                  </span>,
-                  `${r.employee.weeklyHours} h/wk`,
-                  `${money(r.hourly, 'EUR', 2)}/h`,
-                  <span className="text-ink">{money(r.required, 'EUR', 2)}/h</span>,
-                  <span className="text-amber-text">-{money(r.required - r.hourly, 'EUR', 2)}/h</span>,
-                  <OutlineButton onClick={() => newTicket(r.employee, r.requiredAnnualPay, de.effectiveFrom, 'Created from Rule-Change Radar')}>Create pay change</OutlineButton>,
-                ])}
-                more={de.rows.length > 8 ? <ShowMore all={showAll} n={de.rows.length} onClick={() => setShowAll(!showAll)} /> : null}
-              />
-            )}
-            {sel === 'eu' && (
-              <Detail
-                title="EU pay-gap reporting (Art. 9)"
-                cite="2023/970 · Art. 9"
-                stats={[
-                  [`${euInScope.length} of ${eu.length}`, 'EU entities report in 2027'],
-                  [fmtDate(euFirst), 'first report due'],
-                  [String(overUnjustified), 'gaps ≥ 5% not justified', overUnjustified > 0],
-                ]}
-                head={['Entity', 'Headcount', 'Reporting band', 'First report', 'Gaps ≥ 5%', 'Justified', 'Action']}
-                right={[1, 4, 5, 6]}
-                rows={eu.map((x) => [
-                  <b className="font-semibold text-ink">Northwind Labs {x.country}</b>,
-                  String(x.headcount),
-                  x.band.label,
-                  x.band.firstReport ? fmtDate(x.band.firstReport) : 'n/a',
-                  String(x.over),
-                  <span className={x.justified < x.over ? 'text-amber-text' : ''}>
-                    {x.justified} of {x.over}
-                  </span>,
-                  <OutlineButton onClick={() => go('readiness')}>Open readiness</OutlineButton>,
-                ])}
-              />
-            )}
-            {sel === 'in' && (
-              <Detail
-                title="India Code on Wages: 50% wages rule"
-                cite="Code on Wages · 2(y)"
-                stats={[
-                  [String(ind.length), 'employees affected'],
-                  [`+${money(ind.reduce((s, x) => s + Number(x.finding.facts.statutoryBase) - Number(x.finding.facts.currentBase), 0), 'INR')}`, 'added statutory wage base / yr'],
-                  ['Pending', 'implementing rules', true],
-                ]}
-                head={['Employee', 'Role', 'Basic + DA', 'Current base', 'Statutory base', 'Gap', 'Action']}
-                right={[2, 3, 4, 5, 6]}
-                rows={ind.map(({ employee: e, finding: f }) => [
-                  <b className="font-semibold text-ink">{e.name}</b>,
-                  e.role,
-                  `${Number(f.facts.wagesPct).toFixed(1)}% of CTC`,
-                  money(Number(f.facts.currentBase), 'INR'),
-                  <span className="text-ink">{money(Number(f.facts.statutoryBase), 'INR')}</span>,
-                  <span className="text-amber-text">+{money(Number(f.facts.statutoryBase) - Number(f.facts.currentBase), 'INR')}</span>,
-                  <OutlineButton onClick={() => newTicket(e, e.annualPay, AS_OF, 'Created from Rule-Change Radar')}>Review structure</OutlineButton>,
-                ])}
-              />
-            )}
-          </Card>
+      <Change
+        date={fmtDate(euFirst)}
+        title="First EU pay-gap report is due"
+        open={false}
+        onToggle={() => go('readiness')}
+        link="Go to Pay gaps"
+        summary={`${inScope.length} of our ${eu.length} EU offices must report${inScope.length ? `: ${inScope.map((x) => COUNTRY_NAME[x.country]).join(', ')}` : ''}. ${noReason ? `${noReason} job group${noReason === 1 ? ' still needs' : 's still need'} a written reason.` : 'Every gap has a written reason.'}`}
+      />
 
-          {/* Side panel */}
-          <Card className="flex flex-col gap-3 p-5 lg:col-span-3">
-            <SidePanel k={sel} de={de} euFirst={euFirst} euInScope={euInScope.length} euTotal={eu.length} overUnjustified={overUnjustified} inAffected={ind.length} inTotal={inTotal} />
-          </Card>
+      <Change
+        date="Date not set"
+        title="India: basic pay counts as at least half of total pay"
+        tag="Rules not final"
+        pending
+        open={card === 'in'}
+        onToggle={() => setCard(card === 'in' ? null : 'in')}
+        link="See who"
+        summary={`${ind.length} people affected.`}
+      >
+        <Table head={['Name', 'Basic pay', 'Counted now', 'Would count', 'Action']}>
+          {ind.map(({ employee: e, finding: f }) => {
+            const tk = ticketFor(e.id)
+            return (
+              <tr key={e.id} className="border-t border-line">
+                <td className="py-3 pr-3 font-semibold">{e.name}</td>
+                <td className="px-3">{Number(f.facts.wagesPct).toFixed(0)}% of total</td>
+                <td className="px-3">{money(Number(f.facts.currentBase), 'INR')}</td>
+                <td className="px-3">{money(Number(f.facts.statutoryBase), 'INR')}</td>
+                <td className="py-3 pl-3 text-right whitespace-nowrap">
+                  {tk ? (
+                    <TextLink className="text-ink-2" onClick={() => open(tk.id)}>Open, already on your list</TextLink>
+                  ) : (
+                    <TextLink onClick={() => newTicket({ kind: 'raise', employee: e, newAnnualPay: e.annualPay, effectiveDate: '2026-12-01', enteredBy: 'You' })}>Review pay</TextLink>
+                  )}
+                </td>
+              </tr>
+            )
+          })}
+        </Table>
+        {detailed && <Source id="IN_WAGES_50" text={narrator.radarSummary({ kind: 'in_codes', affected: ind.length, total: employees.filter((e) => e.country === 'IN').length })} />}
+      </Change>
+    </Shell>
+  )
+}
+
+function Change({ date, title, tag, pending, open, onToggle, summary, link, children }: { date: string; title: string; tag?: string; pending?: boolean; open: boolean; onToggle: () => void; summary: string; link: string; children?: ReactNode }) {
+  return (
+    <Card className="p-4 sm:p-6">
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+        <span className="w-[120px] shrink-0 rounded-lg border border-line bg-canvas px-2 py-2.5 text-center font-semibold">{date}</span>
+        <div className="min-w-0 flex-1 basis-[260px]">
+          <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[18px] leading-6 font-semibold">
+            <button type="button" aria-expanded={open} onClick={onToggle} className="text-left">
+              {title}
+            </button>
+            {tag && !open && <Tag tag={tag} pending={pending} />}
+          </h2>
+          {!open && <p className="mt-1 text-[14px] leading-5 text-ink-2">{summary}</p>}
         </div>
-      </main>
+        {open ? (
+          tag && <Tag tag={tag} pending={pending} />
+        ) : (
+          <TextLink onClick={onToggle} className="mt-3">
+            {link} <ArrowRight size={15} />
+          </TextLink>
+        )}
+      </div>
+      {open && children && <div className="mt-3 flex flex-col gap-4 sm:-mt-3 sm:pl-[144px]">{children}</div>}
+    </Card>
+  )
+}
+
+const Tag = ({ tag, pending }: { tag: string; pending?: boolean }) => (
+  <span className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] leading-[18px] font-medium', pending ? 'bg-amber-bg text-amber' : 'bg-brand-soft text-brand')}>
+    {pending ? <Clock size={14} /> : <CircleCheck size={14} />} {tag}
+  </span>
+)
+
+const Table = ({ head, children }: { head: string[]; children: ReactNode }) => (
+  <div className="overflow-x-auto border-t border-line pt-3 sm:-ml-[144px]">
+    <table className="w-full min-w-[640px] text-[14px] leading-5">
+      <thead className="text-left text-[13px] text-ink-2">
+        <tr>
+          {head.map((h, i) => (
+            <th key={i} className={cn('px-3 py-2.5 font-medium', i === 0 && 'pl-0', i === head.length - 1 && 'pr-0 text-right')}>
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>{children}</tbody>
+    </table>
+  </div>
+)
+
+function Source({ id, text }: { id: string; text: string[] }) {
+  const r = ruleById(id)
+  return (
+    <div className="flex flex-col gap-2 text-[14px] leading-5 text-ink-2">
+      {text.map((t) => (
+        <p key={t}>{t}</p>
+      ))}
+      <p>
+        <span className="font-mono text-[13px]">{r.law}</span>{' '}
+        <a className="ml-2 font-medium text-brand hover:underline" href={r.sourceUrl} target="_blank" rel="noreferrer">
+          Source: {r.sourceName}
+        </a>
+      </p>
     </div>
   )
 }
-
-function SidePanel(p: { k: Key; de: NonNullable<ReturnType<typeof deMinWageImpact>>; euFirst: string; euInScope: number; euTotal: number; overUnjustified: number; inAffected: number; inTotal: number }) {
-  const ruleId = p.k === 'de' ? 'DE_MIN_WAGE' : p.k === 'eu' ? 'EU_PTD_ART9_150' : 'IN_WAGES_50'
-  const rule = ruleById(ruleId)
-  const status = p.k === 'de' ? nextVersion('DE_MIN_WAGE', AS_OF)!.status : versionAt(ruleId, '2099-01-01')!.status
-  const paras =
-    p.k === 'de'
-      ? narrator.radarSummary({ kind: 'de_min_wage', from: p.de.from, to: p.de.to, effective: p.de.effectiveFrom, affected: p.de.rows.length, minijobsOver: p.de.minijobsOver, limit: p.de.limit })
-      : p.k === 'eu'
-        ? narrator.radarSummary({ kind: 'eu_reports', inScope: p.euInScope, total: p.euTotal, firstReport: p.euFirst, overUnjustified: p.overUnjustified })
-        : narrator.radarSummary({ kind: 'in_codes', affected: p.inAffected, total: p.inTotal })
-  const chips = p.k === 'de' ? [`Effective ${fmtDate(p.de.effectiveFrom)}`, 'DE · Payroll'] : p.k === 'eu' ? [`First report ${fmtDate(p.euFirst)}`, 'DE · ES · NL'] : ['Notified 21 Nov 2025', 'IN · Payroll']
-  return (
-    <>
-      <div className="flex flex-col items-start gap-2 border-b border-line pb-[13px]">
-        <a href={rule.sourceUrl} target="_blank" rel="noreferrer" className="text-[13px] leading-[18px] font-semibold hover:underline">
-          Source: {rule.sourceName}
-        </a>
-        {status === 'in_force' ? <DotChip tone="green">Confirmed</DotChip> : <DotChip tone="amber">Notified · rules pending</DotChip>}
-      </div>
-      <div className="flex flex-col gap-[11px] text-[13px] leading-[21px] text-ink-2">
-        {paras.map((t, i) => (
-          <p key={i}>{t}</p>
-        ))}
-      </div>
-      <div className="flex flex-col items-start gap-2 border-t border-line pt-[13px]">
-        {chips.map((c) => (
-          <MonoChip key={c}>{c}</MonoChip>
-        ))}
-      </div>
-    </>
-  )
-}
-
-function Detail({ title, cite, stats, head, right, rows, more }: { title: string; cite: string; stats: [string, string, boolean?][]; head: string[]; right: number[]; rows: ReactNode[][]; more?: ReactNode }) {
-  return (
-    <>
-      <div className="flex flex-col gap-4 border-b border-line px-5 pt-5 pb-[21px]">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="display text-[28px] leading-[34px]">{title}</h2>
-          <MonoChip>{cite}</MonoChip>
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {stats.map(([v, l, warn]) => (
-            <div key={l} className={cn('flex flex-col gap-0.5 rounded-lg px-3.5 py-2.5', warn ? 'bg-amber-bg/45 text-amber-ink' : 'bg-subtle')}>
-              <span className="display text-[22px] leading-[28px]">{v}</span>
-              <span className={cn('text-[13px] leading-[18px]', !warn && 'text-ink-2')}>{l}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-[13px] leading-[18px]">
-          <thead className="border-b border-line bg-subtle">
-            <tr>
-              {head.map((h, i) => (
-                <th key={h} className={cn('px-2 py-2.5 font-medium whitespace-nowrap text-ink-2', i === 0 && 'pl-4', i === head.length - 1 && 'pr-4', right.includes(i) ? 'text-right' : 'text-left')}>
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, ri) => (
-              <tr key={ri} className={cn(ri > 0 && 'border-t border-line')}>
-                {r.map((c, i) => (
-                  <td key={i} className={cn('px-2 py-3 text-ink-2', i !== 1 && 'whitespace-nowrap', i === 0 && 'pl-4', i === r.length - 1 && 'pr-4', right.includes(i) && 'text-right', i === r.length - 1 && '[&>*]:ml-auto')}>
-                    {c}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {more}
-    </>
-  )
-}
-
-const ShowMore = ({ all, n, onClick }: { all: boolean; n: number; onClick: () => void }) => (
-  <button onClick={onClick} className="w-full border-t border-line py-2.5 text-[13px] font-medium text-ink-2 hover:bg-subtle hover:text-ink">
-    {all ? 'Show fewer' : `Show all ${n} employees`}
-  </button>
-)

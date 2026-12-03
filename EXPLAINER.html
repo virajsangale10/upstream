@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upstream · private explainer</title>
+<style>
+  :root { --accent:#005C55; --accent-soft:#E3F1EF; --ink:#1b1f1e; --ink2:#4a5352; --ink3:#7d8786; --line:#e2e6e5; --bg:#fafbfa; --amber:#b45309; --amber-soft:#fdf3e2; --red:#b42318; --red-soft:#fdecea; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin:0; background:var(--bg); color:var(--ink); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 20px 60px; }
+  .banner { background: var(--amber-soft); color: #7a3e06; border-bottom: 1px solid #f1d9b5; text-align:center; font-size:14px; font-weight:600; padding:8px 12px; }
+  header.top { padding: 34px 0 10px; }
+  h1 { font-size: 34px; line-height:1.2; margin: 0 0 8px; letter-spacing:-0.3px; }
+  h2 { font-size: 25px; line-height:1.25; margin: 0 0 14px; scroll-margin-top: 16px; }
+  h2 .n { color: var(--accent); font-variant-numeric: tabular-nums; margin-right: 8px; }
+  h3 { font-size: 18px; margin: 22px 0 8px; }
+  p { margin: 0 0 14px; }
+  .sub { color: var(--ink2); font-size: 18px; margin: 0; }
+  .pills { display:flex; flex-wrap:wrap; gap:8px; margin: 22px 0 8px; }
+  .pills a { text-decoration:none; color:var(--accent); background:#fff; border:1px solid #bfdcd8; border-radius:999px; padding:5px 12px; font-size:14px; font-weight:500; }
+  .pills a:hover { background: var(--accent-soft); }
+  section { background:#fff; border:1px solid var(--line); border-radius:14px; padding: 26px 28px; margin: 22px 0; }
+  .lead { font-size: 22px; line-height:1.4; font-weight:600; margin-bottom: 14px; }
+  .analogy { background: var(--accent-soft); border-left: 4px solid var(--accent); padding: 14px 18px; border-radius: 8px; margin: 10px 0 0; }
+  .note { font-size: 14px; color: var(--ink3); }
+  .callout { background:#f4f6f6; border-radius:10px; padding:14px 18px; margin: 14px 0; }
+  .warn { background: var(--amber-soft); border-radius:10px; padding:14px 18px; margin: 14px 0; }
+  table { width:100%; border-collapse: collapse; font-size: 15px; margin: 10px 0 16px; }
+  th, td { text-align:left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { background:#f4f6f6; font-weight:600; font-size:14px; color: var(--ink2); }
+  code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.88em; background:#f1f3f3; padding: 1px 5px; border-radius:4px; }
+  .term { border-bottom: 1px dotted var(--accent); }
+  figure { margin: 18px 0 20px; }
+  figure svg { width: 100%; height: auto; display:block; }
+  figcaption { font-size: 14px; color: var(--ink3); margin-top: 6px; }
+  .cards { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px,1fr)); gap: 14px; }
+  .card { border:1px solid var(--line); border-radius: 12px; padding: 16px 18px; background:#fff; }
+  .card h4 { margin: 0 0 6px; font-size: 16px; color: var(--accent); }
+  .card p { margin: 0; font-size: 15px; color: var(--ink2); }
+  .script td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight:600; color: var(--accent); }
+  .qa { border-top: 1px solid var(--line); padding: 14px 0 4px; }
+  .qa:first-of-type { border-top: 0; }
+  .qa .q { font-weight: 700; margin-bottom: 6px; }
+  .qa .a { color: var(--ink2); }
+  .qa .cv { font-size: 14px; color: var(--accent); margin-top: 6px; }
+  dl.gloss { display:grid; grid-template-columns: 210px 1fr; gap: 6px 16px; font-size: 15px; margin: 0; }
+  dl.gloss dt { font-weight: 600; }
+  dl.gloss dd { margin: 0; color: var(--ink2); }
+  .gloss-h { grid-column: 1 / -1; margin: 14px 0 2px; font-size: 13px; letter-spacing: .6px; text-transform: uppercase; color: var(--ink3); font-weight:700; }
+  .two { display:grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .two ul { margin: 6px 0 0; padding-left: 20px; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; border-radius:999px; padding:1px 8px; }
+  .tag.real { background: var(--accent-soft); color: var(--accent); }
+  .tag.fake { background: var(--amber-soft); color: var(--amber); }
+  .tag.none { background: var(--red-soft); color: var(--red); }
+  footer { text-align:center; color: var(--ink3); font-size: 14px; padding: 20px 0 0; }
+  td code { word-break: break-all; }
+  @media (max-width: 640px) { table { display:block; overflow-x:auto; } section { padding: 20px 16px; } dl.gloss { grid-template-columns: 1fr; } .two { grid-template-columns: 1fr; } h1 { font-size: 28px; } }
+</style>
+</head>
+<body>
+<div class="banner">Private notes · delete before sharing the project</div>
+<div class="wrap">
+
+<header class="top">
+  <h1>Upstream, explained</h1>
+  <p class="sub">What it is, why it matters and how to talk about it in an interview. Based on the code and on running the app (1 Dec 2026), not only on the docs.</p>
+  <nav class="pills">
+    <a href="#idea">1 · Idea</a>
+    <a href="#problem">2 · Problem</a>
+    <a href="#insight">3 · Key insight</a>
+    <a href="#built">4 · What we built</a>
+    <a href="#fit">5 · Role fit</a>
+    <a href="#choices">6 · Design choices</a>
+    <a href="#demo">7 · 2-min demo</a>
+    <a href="#questions">8 · Questions</a>
+    <a href="#glossary">9 · Glossary</a>
+    <a href="#real">10 · Real vs not</a>
+  </nav>
+</header>
+
+<!-- 1 -->
+<section id="idea">
+  <h2><span class="n">1</span>The idea in one line</h2>
+  <p class="lead">Upstream checks every pay change (a raise, an offer, a new hire) against real labour law the moment someone types it in. It also warns if the change would widen the gender pay gap under a new EU law.</p>
+  <p>Tagline in the repo: <em>"Fix payroll at the source, not on payday."</em></p>
+  <div class="analogy">
+    <b>Everyday analogy: spell-check for salaries.</b> A spell-checker underlines a mistake while you type, not after the letter is printed and posted. Today, payroll mistakes are found just before payday (the "printed letter" stage). Upstream underlines the mistake when the manager types the raise, and tells <em>that</em> person how to fix it.
+  </div>
+</section>
+
+<!-- 2 -->
+<section id="problem">
+  <h2><span class="n">2</span>The problem</h2>
+  <p><span class="term">Payroll</span> is the monthly job of working out and paying every employee's salary. The numbers come from many people: a manager enters a raise, a recruiter sends an offer, HR sets up a new hire. These people are the <span class="term">input owners</span>.</p>
+  <p><b>Who has the problem.</b> The main user is a <b>Global Payroll Lead</b>: a small team paying people in many countries. The PRD persona is "Priya": 600 people, 7 countries, a team of 3. Other users are the input owners (who never hear that they broke payroll) and a Total Rewards / HR lead who now has to report on pay gaps under EU law.</p>
+  <p><b>What it costs today.</b> The docs cite desk research (no user interviews were done, and the README says so):</p>
+  <ul>
+    <li><b>Time:</b> errors are often found late in the cycle, when they are harder to fix (ADP Global Payroll Survey 2026). The last days before the <span class="term">cutoff</span> (the date after which the payroll can't be changed) become firefighting.</li>
+    <li><b>Repeat pain:</b> 55% say recurring errors are their biggest headache (HiBob). The person who caused the error never gets told, so it happens again.</li>
+    <li><b>Money:</b> about 40% of employers lose millions a year to preventable payroll errors (KPMG × UKG).</li>
+    <li><b>Legal risk:</b> under the EU Pay Transparency Directive, every salary decision can become something the employer has to justify later. Nobody checks this when the raise is decided.</li>
+    <li><b>Worst case:</b> Canada's Phoenix pay system. Auditors found pay problems started in HR processes, not in the pay calculation.</li>
+  </ul>
+
+  <figure>
+    <svg viewBox="0 0 800 380" role="img" aria-label="Before and after process flow">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7d8786"/></marker>
+        <marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#005C55"/></marker>
+        <marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b42318"/></marker>
+      </defs>
+      <style>
+        .bx{fill:#fff;stroke:#c9d0cf;stroke-width:1.5}
+        .bxA{fill:#E3F1EF;stroke:#005C55;stroke-width:1.5}
+        .bxR{fill:#fdecea;stroke:#b42318;stroke-width:1.5}
+        .t{font:600 13px system-ui,sans-serif;fill:#1b1f1e}
+        .s{font:12px system-ui,sans-serif;fill:#4a5352}
+        .lbl{font:700 13px system-ui,sans-serif;letter-spacing:.8px}
+      </style>
+      <text x="10" y="22" class="lbl" fill="#b42318">BEFORE · checked at the payroll run</text>
+      <rect x="10" y="38" width="140" height="62" rx="8" class="bx"/>
+      <text x="80" y="64" text-anchor="middle" class="t">Manager enters</text>
+      <text x="80" y="82" text-anchor="middle" class="s">a raise (day 3)</text>
+      <rect x="185" y="38" width="140" height="62" rx="8" class="bx"/>
+      <text x="255" y="64" text-anchor="middle" class="t">Sits in HR system</text>
+      <text x="255" y="82" text-anchor="middle" class="s">nobody checks it</text>
+      <rect x="360" y="38" width="140" height="62" rx="8" class="bxR"/>
+      <text x="430" y="64" text-anchor="middle" class="t">Payroll team finds</text>
+      <text x="430" y="82" text-anchor="middle" class="s">the error (day 27)</text>
+      <rect x="535" y="38" width="120" height="62" rx="8" class="bxR"/>
+      <text x="595" y="64" text-anchor="middle" class="t">Rushed fix</text>
+      <text x="595" y="82" text-anchor="middle" class="s">"hero save"</text>
+      <rect x="690" y="38" width="100" height="62" rx="8" class="bx"/>
+      <text x="740" y="64" text-anchor="middle" class="t">Payday</text>
+      <text x="740" y="82" text-anchor="middle" class="s">(maybe wrong)</text>
+      <line x1="150" y1="69" x2="183" y2="69" stroke="#7d8786" stroke-width="1.5" marker-end="url(#ar)"/>
+      <line x1="325" y1="69" x2="358" y2="69" stroke="#7d8786" stroke-width="1.5" marker-end="url(#ar)"/>
+      <line x1="500" y1="69" x2="533" y2="69" stroke="#7d8786" stroke-width="1.5" marker-end="url(#ar)"/>
+      <line x1="655" y1="69" x2="688" y2="69" stroke="#7d8786" stroke-width="1.5" marker-end="url(#ar)"/>
+      <path d="M595,100 C595,150 80,150 80,104" fill="none" stroke="#b42318" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arR)"/>
+      <text x="338" y="160" text-anchor="middle" class="s" fill="#b42318">Manager is never told → same mistake next month</text>
+
+      <line x1="10" y1="190" x2="790" y2="190" stroke="#e2e6e5"/>
+
+      <text x="10" y="222" class="lbl" fill="#005C55">AFTER · checked when the change is entered</text>
+      <rect x="10" y="238" width="140" height="62" rx="8" class="bx"/>
+      <text x="80" y="264" text-anchor="middle" class="t">Manager enters</text>
+      <text x="80" y="282" text-anchor="middle" class="s">a raise (day 3)</text>
+      <rect x="185" y="238" width="160" height="62" rx="8" class="bxA"/>
+      <text x="265" y="264" text-anchor="middle" class="t">Upstream checks now</text>
+      <text x="265" y="282" text-anchor="middle" class="s">law + pay-gap rules</text>
+      <rect x="380" y="238" width="160" height="62" rx="8" class="bxA"/>
+      <text x="460" y="264" text-anchor="middle" class="t">Finding + fix sent</text>
+      <text x="460" y="282" text-anchor="middle" class="s">to the manager</text>
+      <rect x="575" y="238" width="100" height="62" rx="8" class="bx"/>
+      <text x="625" y="264" text-anchor="middle" class="t">Fixed or</text>
+      <text x="625" y="282" text-anchor="middle" class="s">justified (day 3)</text>
+      <rect x="710" y="238" width="80" height="62" rx="8" class="bx"/>
+      <text x="750" y="264" text-anchor="middle" class="t">Clean</text>
+      <text x="750" y="282" text-anchor="middle" class="s">payday</text>
+      <line x1="150" y1="269" x2="183" y2="269" stroke="#005C55" stroke-width="1.5" marker-end="url(#arA)"/>
+      <line x1="345" y1="269" x2="378" y2="269" stroke="#005C55" stroke-width="1.5" marker-end="url(#arA)"/>
+      <line x1="540" y1="269" x2="573" y2="269" stroke="#005C55" stroke-width="1.5" marker-end="url(#arA)"/>
+      <line x1="675" y1="269" x2="708" y2="269" stroke="#005C55" stroke-width="1.5" marker-end="url(#arA)"/>
+      <text x="400" y="336" text-anchor="middle" class="s">The person who made the change gets the feedback, days before cutoff.</text>
+      <text x="400" y="356" text-anchor="middle" class="s">PRD north-star metric: % of errors caught ≥ 5 days before cutoff (target 30% → 80%, not measured).</text>
+    </svg>
+    <figcaption>Before/after. Day numbers are illustrative, not from data.</figcaption>
+  </figure>
+</section>
+
+<!-- 3 -->
+<section id="insight">
+  <h2><span class="n">3</span>The key insight</h2>
+  <p><b>The obvious approach</b> is what payroll vendors already do: scan the whole payroll run just before payday and flag odd numbers. The PRD calls this the v1 idea and drops it.</p>
+  <p><b>The smarter approach</b> has three parts:</p>
+  <ol>
+    <li><b>Check the input event, not the run.</b> The check happens when the raise is typed, and the answer goes to the person who typed it.</li>
+    <li><b>Treat each pay change as a compliance event.</b> A raise is checked not only for "is this legal?" but also for "does this widen the pay gap in this group?"</li>
+    <li><b>Check against the law on the day the change takes effect,</b> not today's law.</li>
+  </ol>
+
+  <h3>Best example in the project: Lena Fischer's raise (ticket PC-1042)</h3>
+  <p>Lena is a Senior Engineer in Germany, level L4. Her manager Tom enters a raise from <b>€72,000 to €84,000</b> (+16.7%), effective <b>1 Jan 2027</b>. On screen, Upstream runs 3 checks:</p>
+  <ul>
+    <li><b>Minimum wage:</b> passes. Note it is checked against <b>€14.60/h</b>, the German rate from 1 Jan 2027, not today's €13.90.</li>
+    <li><b>Raise within 25% band</b> (an internal company policy, labelled "internal", not law): passes.</li>
+    <li><b>EU pay gap:</b> fires. The gender pay gap in Germany L4 goes from <b>4.6% to 6.2%</b>, crossing the <b>5%</b> line from Article 10 of the EU directive.</li>
+  </ul>
+  <p>The twist: in this group, <b>women are already paid more</b> on average. Raising a woman widens the gap. Article 10 cares about a gap in either direction, so it still fires. Then the assistant does the useful bit: it works out that capping the raise at <b>€73,900</b> keeps the gap at <b>4.9%</b>. The manager can either pay less or store a written reason (a <span class="term">justification</span>) and approve.</p>
+
+  <figure>
+    <svg viewBox="0 0 800 300" role="img" aria-label="Gap meter for Lena Fischer raise">
+      <style>
+        .t2{font:600 13px system-ui,sans-serif;fill:#1b1f1e}
+        .s2{font:12px system-ui,sans-serif;fill:#4a5352}
+        .big{font:700 15px system-ui,sans-serif}
+      </style>
+      <text x="20" y="26" class="t2">Gender pay gap in Germany, level L4 (women paid more · |gap| shown)</text>
+      <!-- axis: 0% at x=60, 8% at x=740 → 85 px per % -->
+      <rect x="60" y="120" width="425" height="16" fill="#E3F1EF"/>
+      <rect x="485" y="120" width="255" height="16" fill="#fdecea"/>
+      <line x1="60" y1="136" x2="740" y2="136" stroke="#7d8786" stroke-width="1.5"/>
+      <g class="s2" text-anchor="middle">
+        <line x1="60" y1="136" x2="60" y2="142" stroke="#7d8786"/><text x="60" y="158">0%</text>
+        <line x1="145" y1="136" x2="145" y2="142" stroke="#7d8786"/><text x="145" y="158">1%</text>
+        <line x1="230" y1="136" x2="230" y2="142" stroke="#7d8786"/><text x="230" y="158">2%</text>
+        <line x1="315" y1="136" x2="315" y2="142" stroke="#7d8786"/><text x="315" y="158">3%</text>
+        <line x1="400" y1="136" x2="400" y2="142" stroke="#7d8786"/><text x="400" y="158">4%</text>
+        <line x1="570" y1="136" x2="570" y2="142" stroke="#7d8786"/><text x="570" y="158">6%</text>
+        <line x1="655" y1="136" x2="655" y2="142" stroke="#7d8786"/><text x="655" y="158">7%</text>
+        <line x1="740" y1="136" x2="740" y2="142" stroke="#7d8786"/><text x="740" y="158">8%</text>
+      </g>
+      <line x1="485" y1="56" x2="485" y2="150" stroke="#b42318" stroke-width="2" stroke-dasharray="5 4"/>
+      <text x="485" y="48" text-anchor="middle" class="s2" fill="#b42318" font-weight="700">5% · Art. 10 trigger</text>
+      <!-- before 4.6 → x=451 ; cap 4.9 → x=476.5 ; after 6.2 → x=587 -->
+      <circle cx="451" cy="128" r="8" fill="#4a5352" stroke="#fff" stroke-width="2"/>
+      <text x="420" y="78" text-anchor="end" class="big" fill="#4a5352">4.6%</text>
+      <text x="420" y="96" text-anchor="end" class="s2">before (€72,000)</text>
+      <line x1="424" y1="90" x2="447" y2="118" stroke="#4a5352"/>
+      <circle cx="587" cy="128" r="8" fill="#b45309" stroke="#fff" stroke-width="2"/>
+      <text x="600" y="78" class="big" fill="#b45309">6.2%</text>
+      <text x="600" y="96" class="s2">after €84,000 → alert</text>
+      <line x1="598" y1="90" x2="590" y2="118" stroke="#b45309"/>
+      <circle cx="476.5" cy="128" r="6" fill="#005C55" stroke="#fff" stroke-width="2"/>
+      <line x1="476.5" y1="136" x2="476.5" y2="214" stroke="#005C55"/>
+      <text x="476.5" y="232" text-anchor="middle" class="big" fill="#005C55">4.9% at €73,900</text>
+      <text x="476.5" y="250" text-anchor="middle" class="s2">highest pay that stays under 5% (found by binary search)</text>
+      <text x="400" y="284" text-anchor="middle" class="s2">Options shown to the user: cap at €73,900, or keep €84,000 and store a gender-neutral justification.</text>
+    </svg>
+    <figcaption>Numbers are exactly what the app shows for PC-1042 with the seeded synthetic data.</figcaption>
+  </figure>
+
+  <h3>The second half of the insight: effective dates</h3>
+  <p>Each rule has versions with dates. The function <code>valueAt(rule, date)</code> returns the version in force on the change's effective date. The eval shows why this matters: a "naive" checker that uses today's €13.90 misses two raises dated 1 Jan 2027 that are fine today but illegal on the day they start.</p>
+  <figure>
+    <svg viewBox="0 0 800 196" role="img" aria-label="Rule versions over time">
+      <style>.s3{font:12px system-ui,sans-serif;fill:#4a5352}.t3{font:600 13px system-ui,sans-serif;fill:#1b1f1e}</style>
+      <text x="20" y="22" class="t3">German minimum wage rule (DE_MIN_WAGE): two versions</text>
+      <rect x="40" y="50" width="360" height="34" rx="6" fill="#f1f3f3" stroke="#c9d0cf"/>
+      <text x="220" y="72" text-anchor="middle" class="t3">v1 · €13.90/h · from 1 Jan 2026</text>
+      <rect x="400" y="50" width="360" height="34" rx="6" fill="#E3F1EF" stroke="#005C55"/>
+      <text x="580" y="72" text-anchor="middle" class="t3">v2 · €14.60/h · from 1 Jan 2027</text>
+      <line x1="368" y1="86" x2="368" y2="116" stroke="#7d8786"/>
+      <text x="362" y="128" text-anchor="end" class="s3">Today in the app: 28 Nov 2026</text>
+      <line x1="400" y1="86" x2="400" y2="146" stroke="#005C55" stroke-width="2"/>
+      <text x="406" y="156" class="s3" fill="#005C55" font-weight="700">Raise effective 1 Jan 2027</text>
+      <text x="400" y="186" text-anchor="middle" class="s3">Upstream checks it against v2. The naive baseline checks it against v1 and misses the error.</text>
+    </svg>
+  </figure>
+</section>
+
+<!-- 4 -->
+<section id="built">
+  <h2><span class="n">4</span>What we built</h2>
+  <p>A browser-only web app (React + TypeScript), with no backend and no API keys. All data is generated in the browser from a fixed seed, so every run gives the same 330 fake employees.</p>
+
+  <h3>Files and folders that matter</h3>
+  <table>
+    <tr><th>Path</th><th>What it is</th><th>Why it exists</th></tr>
+    <tr><td><code>PRD.md</code></td><td>Product requirements doc (v2)</td><td>The full vision: 4 pillars, personas, metrics. Bigger than what's built.</td></tr>
+    <tr><td><code>README.md</code></td><td>Project overview, eval table, how it works</td><td>What a reviewer reads first.</td></tr>
+    <tr><td><code>docs/LAWS_AND_DATA.md</code></td><td>Every law and public data source used</td><td>Shows the rules are real law, with links.</td></tr>
+    <tr><td><code>app/src/rules/packs.ts</code></td><td>Rule packs: value, effective date, status, source URL per rule</td><td>Laws as data, so a law change is a data edit, not a code change.</td></tr>
+    <tr><td><code>app/src/engine/checks.ts</code></td><td>The rule engine: one function per rule, returns "findings"</td><td>Rules decide. No text, no AI here.</td></tr>
+    <tr><td><code>app/src/engine/gap.ts</code></td><td>Pay-gap maths: mean, median, quartiles on hourly pay</td><td>Art. 9/10 indicators.</td></tr>
+    <tr><td><code>app/src/engine/readiness.ts</code></td><td>Per-entity readiness, reporting band, radar impact</td><td>Feeds the Readiness and Radar screens.</td></tr>
+    <tr><td><code>app/src/narrator/narrator.ts</code></td><td>Turns findings into plain English (templates)</td><td>The slot where an LLM could go later, behind the same interface.</td></tr>
+    <tr><td><code>app/src/data/generate.ts</code></td><td>Generates "Northwind Labs", 330 fake employees, plants errors</td><td>Realistic test data with no real people.</td></tr>
+    <tr><td><code>app/src/data/scenarios.ts</code></td><td>22 test pay changes (10 widening, 10 neutral, 2 date traps)</td><td>Input for the eval.</td></tr>
+    <tr><td><code>app/src/engine/evaluate.ts</code>, <code>app/scripts/eval.ts</code></td><td>Eval: Upstream vs a naive checker</td><td>Proves effective dates and gap direction matter.</td></tr>
+    <tr><td><code>app/tests/</code></td><td>42 unit tests (Vitest), all passing</td><td>Regression safety for every rule and the maths.</td></tr>
+    <tr><td><code>app/src/screens/</code></td><td>Welcome, Explainer, Pay Change Check, Radar, Readiness, Rule Packs</td><td>The UI. Welcome and Explainer have uncommitted changes.</td></tr>
+    <tr><td><code>app/src/state/store.tsx</code></td><td>In-memory app state: employees, tickets, approvals</td><td>Lets an approval flow through to Readiness. Lost on refresh.</td></tr>
+  </table>
+
+  <h3>Main features (all verified in the running app)</h3>
+  <ul>
+    <li><b>Pay Change Check</b> (hero screen): a ticket queue of 5 seeded pay changes. Edit the new salary and checks re-run live. Each finding shows severity, plain-English explanation, fix, law citation and source link. Gap meter (before → after). Assistant panel with the "cap" suggestion and a draft justification. Buttons: <i>Send back to owner</i> (writes a message with the fixes) and <i>Approve</i> (blocked until a justification is stored, if one is needed).</li>
+    <li><b>Rule-Change Radar:</b> upcoming law changes. Clicking 1 Jan 2027 shows 22 German employees below €14.60/h, +€21,704 annual cost, and 4 minijobs that would cross €603/month. A "Create pay change" button per person.</li>
+    <li><b>Pay-Gap Readiness:</b> per country, the Art. 9 reporting band, overall gap, a heatmap of gap per level, how many ≥5% gaps are justified, and a mock Art. 9 report. After approving Lena with a justification it showed 5 categories at ≥5%, 3 justified, 2 needing action.</li>
+    <li><b>Rule Packs:</b> every rule with value, date, status, source, plain-English text and version history.</li>
+    <li><b>Start here + How it works:</b> a hub page and an in-app explainer (both uncommitted).</li>
+  </ul>
+
+  <h3>How the system is laid out</h3>
+  <figure>
+    <svg viewBox="0 0 800 330" role="img" aria-label="System architecture">
+      <defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4a5352"/></marker></defs>
+      <style>
+        .b4{fill:#fff;stroke:#c9d0cf;stroke-width:1.5}.a4{fill:#E3F1EF;stroke:#005C55;stroke-width:1.5}.y4{fill:#fdf3e2;stroke:#d9a35c;stroke-width:1.5}
+        .t4{font:600 13px system-ui,sans-serif;fill:#1b1f1e}.s4{font:12px system-ui,sans-serif;fill:#4a5352}.m4{font:11px ui-monospace,Consolas,monospace;fill:#7d8786}
+      </style>
+      <rect x="10" y="20" width="780" height="300" rx="12" fill="none" stroke="#e2e6e5" stroke-dasharray="6 5"/>
+      <text x="24" y="40" class="s4">Everything runs in the browser · no server · no API keys</text>
+
+      <rect x="30" y="70" width="150" height="70" rx="8" class="b4"/>
+      <text x="105" y="98" text-anchor="middle" class="t4">Pay change</text>
+      <text x="105" y="116" text-anchor="middle" class="s4">raise · offer · hire</text>
+
+      <rect x="230" y="60" width="180" height="90" rx="8" class="a4"/>
+      <text x="320" y="90" text-anchor="middle" class="t4">Rule engine</text>
+      <text x="320" y="108" text-anchor="middle" class="s4">per-employee rules</text>
+      <text x="320" y="124" text-anchor="middle" class="s4">+ Art. 10 gap check</text>
+      <text x="320" y="140" text-anchor="middle" class="m4">checks.ts · gap.ts</text>
+
+      <rect x="230" y="200" width="180" height="70" rx="8" class="b4"/>
+      <text x="320" y="226" text-anchor="middle" class="t4">Rule packs</text>
+      <text x="320" y="244" text-anchor="middle" class="s4">versioned, dated, sourced</text>
+      <text x="320" y="260" text-anchor="middle" class="m4">packs.ts · valueAt()</text>
+
+      <rect x="30" y="200" width="150" height="70" rx="8" class="b4"/>
+      <text x="105" y="226" text-anchor="middle" class="t4">Synthetic company</text>
+      <text x="105" y="244" text-anchor="middle" class="s4">330 employees, seeded</text>
+      <text x="105" y="260" text-anchor="middle" class="m4">generate.ts</text>
+
+      <rect x="460" y="70" width="140" height="70" rx="8" class="b4"/>
+      <text x="530" y="98" text-anchor="middle" class="t4">Finding[]</text>
+      <text x="530" y="116" text-anchor="middle" class="s4">facts + severity</text>
+
+      <rect x="460" y="200" width="140" height="70" rx="8" class="y4"/>
+      <text x="530" y="226" text-anchor="middle" class="t4">Narrator</text>
+      <text x="530" y="244" text-anchor="middle" class="s4">templates today</text>
+      <text x="530" y="260" text-anchor="middle" class="s4">(LLM later)</text>
+
+      <rect x="645" y="120" width="130" height="100" rx="8" class="a4"/>
+      <text x="710" y="150" text-anchor="middle" class="t4">UI screens</text>
+      <text x="710" y="168" text-anchor="middle" class="s4">severity · citation</text>
+      <text x="710" y="184" text-anchor="middle" class="s4">fix · approve</text>
+      <text x="710" y="200" text-anchor="middle" class="s4">human decides</text>
+
+      <line x1="180" y1="105" x2="228" y2="105" stroke="#4a5352" stroke-width="1.5" marker-end="url(#ar4)"/>
+      <line x1="320" y1="200" x2="320" y2="152" stroke="#4a5352" stroke-width="1.5" marker-end="url(#ar4)"/>
+      <line x1="180" y1="225" x2="248" y2="152" stroke="#4a5352" stroke-width="1.5" marker-end="url(#ar4)"/>
+      <line x1="410" y1="105" x2="458" y2="105" stroke="#4a5352" stroke-width="1.5" marker-end="url(#ar4)"/>
+      <line x1="530" y1="140" x2="530" y2="198" stroke="#4a5352" stroke-width="1.5" marker-end="url(#ar4)"/>
+      <line x1="600" y1="105" x2="643" y2="145" stroke="#4a5352" stroke-width="1.5" marker-end="url(#ar4)"/>
+      <line x1="600" y1="235" x2="643" y2="200" stroke="#4a5352" stroke-width="1.5" marker-end="url(#ar4)"/>
+      <text x="400" y="304" text-anchor="middle" class="s4">Rule: the engine decides; the narrator only explains; a human approves or sends back.</text>
+    </svg>
+    <figcaption>Architecture as it is in the code today.</figcaption>
+  </figure>
+
+  <h3>The main screen (Pay Change Check)</h3>
+  <figure>
+    <svg viewBox="0 0 800 420" role="img" aria-label="Labelled sketch of the Pay Change Check screen">
+      <style>
+        .t5{font:600 12px system-ui,sans-serif;fill:#1b1f1e}.s5{font:11px system-ui,sans-serif;fill:#4a5352}
+        .c5{font:700 11px system-ui,sans-serif;fill:#fff}
+      </style>
+      <rect x="10" y="10" width="780" height="400" rx="10" fill="#fafbfa" stroke="#c9d0cf"/>
+      <!-- nav -->
+      <rect x="10" y="10" width="780" height="34" rx="10" fill="#fff" stroke="#c9d0cf"/>
+      <text x="26" y="32" class="t5">Upstream</text>
+      <text x="110" y="32" class="s5">Start here · How it works · Pay changes · Radar · Readiness · Rule Packs</text>
+      <!-- ticket bar -->
+      <rect x="10" y="44" width="780" height="34" fill="#fff" stroke="#e2e6e5"/>
+      <text x="26" y="66" class="s5">← Pay changes / PC-1042</text>
+      <rect x="520" y="51" width="120" height="20" rx="5" fill="#fff" stroke="#c9d0cf"/><text x="580" y="65" text-anchor="middle" class="s5">Send back to Tom</text>
+      <rect x="648" y="51" width="130" height="20" rx="5" fill="#005C55"/><text x="713" y="65" text-anchor="middle" class="c5">Approve w/ justification</text>
+      <!-- left column -->
+      <text x="30" y="104" class="t5" font-size="15">PC-1042 · Raise for Lena Fischer</text>
+      <text x="30" y="122" class="s5">€72,000 → [€84,000] (+16.7%) · Effective 1 Jan 2027</text>
+      <rect x="30" y="132" width="120" height="18" rx="9" fill="#fdf3e2"/><text x="90" y="145" text-anchor="middle" class="s5" fill="#b45309">Needs justification</text>
+      <rect x="30" y="162" width="470" height="92" rx="8" fill="#fff" stroke="#c9d0cf"/>
+      <rect x="31" y="163" width="468" height="30" fill="#fdf3e2"/>
+      <text x="44" y="183" class="t5">⚠ Gender pay gap in L4 crosses 5%</text><text x="420" y="183" class="s5">2023/970 Art.10</text>
+      <text x="44" y="213" class="s5">✓ Minimum wage €14.60/h</text><text x="452" y="213" class="s5">MiLoG</text>
+      <text x="44" y="240" class="s5">✓ Raise within 25% band</text><text x="444" y="240" class="s5">internal</text>
+      <rect x="30" y="266" width="470" height="70" rx="8" fill="#fff" stroke="#c9d0cf"/>
+      <text x="44" y="288" class="t5">Gap · L4 Germany   4.6% → 6.2%</text>
+      <line x1="44" y1="312" x2="486" y2="312" stroke="#e2e6e5" stroke-width="3"/>
+      <line x1="44" y1="312" x2="368" y2="312" stroke="#7d8786" stroke-width="3"/>
+      <line x1="368" y1="312" x2="430" y2="312" stroke="#b45309" stroke-width="3"/>
+      <line x1="390" y1="302" x2="390" y2="322" stroke="#4a5352" stroke-dasharray="3 2"/>
+      <rect x="30" y="348" width="470" height="50" rx="8" fill="#fff" stroke="#c9d0cf"/>
+      <text x="44" y="370" class="t5">Activity</text>
+      <text x="44" y="388" class="s5">Entered · checks ran · Meera: "what would keep L4 under 5%?" · decision</text>
+      <!-- assistant -->
+      <rect x="530" y="92" width="248" height="306" rx="10" fill="#fff" stroke="#c9d0cf"/>
+      <text x="546" y="116" class="t5">✦ Upstream Assistant</text>
+      <text x="546" y="142" class="s5">Capping the raise at €73,900</text>
+      <text x="546" y="158" class="s5">keeps the L4 gap at 4.9%,</text>
+      <text x="546" y="174" class="s5">below the 5% Art. 10 threshold.</text>
+      <rect x="546" y="192" width="216" height="130" rx="8" fill="#f4f6f6"/>
+      <text x="558" y="214" class="t5">Draft justification</text>
+      <text x="558" y="236" class="s5">Reason: performance / market /</text>
+      <text x="558" y="252" class="s5">scope / tenure + note</text>
+      <rect x="690" y="292" width="62" height="20" rx="5" fill="#005C55"/><text x="721" y="306" text-anchor="middle" class="c5">Preview</text>
+      <rect x="546" y="340" width="216" height="40" rx="8" fill="#f4f6f6" stroke="#e2e6e5"/>
+      <text x="558" y="364" class="s5">Ask Upstream or reply…</text>
+      <!-- callouts -->
+      <g>
+        <circle cx="515" cy="208" r="10" fill="#005C55"/><text x="515" y="212" text-anchor="middle" class="c5">A</text>
+        <circle cx="515" cy="300" r="10" fill="#005C55"/><text x="515" y="304" text-anchor="middle" class="c5">B</text>
+        <circle cx="768" cy="140" r="10" fill="#005C55"/><text x="768" y="144" text-anchor="middle" class="c5">C</text>
+        <circle cx="768" cy="214" r="10" fill="#005C55"/><text x="768" y="218" text-anchor="middle" class="c5">D</text>
+        <circle cx="505" cy="61" r="10" fill="#005C55"/><text x="505" y="65" text-anchor="middle" class="c5">E</text>
+      </g>
+    </svg>
+    <figcaption><b>A</b> checks list (click a row for explanation, fix, citation) · <b>B</b> gap meter with the 5% line · <b>C</b> assistant's cap suggestion · <b>D</b> justification card (stored as evidence) · <b>E</b> send back / approve, approve stays disabled until a justification exists. The salary in the title is an editable field.</figcaption>
+  </figure>
+</section>
+
+<!-- 5 -->
+<section id="fit">
+  <h2><span class="n">5</span>Why it fits the target role</h2>
+  <p>No target role was given, so this maps the project to the roles it suits. The PRD itself names payroll/HR-tech companies (Deel, Remote, Multiplier, Rippling, Oyster, HiBob, Personio, Papaya Global) and PM roles in payroll, compliance, workforce and AI.</p>
+  <table>
+    <tr><th>Role</th><th>What they look for</th><th>Where this project proves it</th></tr>
+    <tr><td><b>Product Manager</b></td><td>Problem framing, users, metrics, scope cuts</td><td>PRD v2 explains why v1 was dropped; 4 personas; north-star + guardrail metrics; explicit In/Out scope; README eval with "what I changed".</td></tr>
+    <tr><td><b>PM (AI)</b></td><td>Knowing where AI should and shouldn't go</td><td>"AI explains, never decides" table in PRD; <code>Narrator</code> interface so an LLM can be swapped in without touching the rules.</td></tr>
+    <tr><td><b>Forward Deployed Engineer</b></td><td>Ship working software in a messy domain, close to the customer</td><td>Working React/TS app; real laws turned into rule code; 42 passing tests; an eval harness with a baseline.</td></tr>
+    <tr><td><b>Founder's Office</b></td><td>Research fast, structure ambiguity, ship</td><td>Desk research in place of interviews (sourced); laws across 4 jurisdictions mapped to checks; end-to-end build solo.</td></tr>
+    <tr><td><b>Solutions Engineer</b></td><td>Demo well, explain trade-offs, handle tough questions</td><td>A 2-minute story (Lena) with a clear "aha"; honest caveats on the 100% score; source links on every rule.</td></tr>
+    <tr><td><b>Compliance / payroll product</b></td><td>Domain fluency</td><td>EU 2023/970 Art. 7/9/10, German MiLoG and minijobs, Spanish Art. 31, Indian Code on Wages, all with effective dates and status.</td></tr>
+  </table>
+</section>
+
+<!-- 6 -->
+<section id="choices">
+  <h2><span class="n">6</span>Design choices and why</h2>
+  <div class="cards">
+    <div class="card"><h4>Check the input, not the run</h4><p>Vendors already check the run. Checking at entry gives feedback to the right person, early, which is the only way repeat errors stop.</p></div>
+    <div class="card"><h4>Rules decide, AI only explains</h4><p>Pay and legal calls must be explainable and repeatable. The engine returns facts; the narrator writes text. No AI ever changes pay.</p></div>
+    <div class="card"><h4>Laws as dated, versioned data</h4><p>Laws change often (DE minimum wage changes on 1 Jan 2027). Storing versions with dates lets one function pick the right value for any date.</p></div>
+    <div class="card"><h4>Alert only when a change widens the gap</h4><p>The naive version also fired on a raise that narrowed a gap. False alarms teach managers to ignore alerts. PRD target: false positives under 10%.</p></div>
+    <div class="card"><h4>Gap on hourly pay, per entity × level</h4><p>Hourly pay stops part-timers looking like a gap. Unrecorded gender is left out of the maths and shown as coverage instead.</p></div>
+    <div class="card"><h4>Synthetic data, tuned to public stats, no backend</h4><p>No real pay data is safe to use. A seeded generator tuned towards national gap figures gives realistic, repeatable demos with zero setup.</p></div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section id="demo">
+  <h2><span class="n">7</span>How to demo it in 2 minutes</h2>
+  <p class="note">Run <code>cd app &amp;&amp; npm run dev</code> first. Refresh the page before you start: all state is in memory, so a refresh resets the demo.</p>
+  <table class="script">
+    <tr><th>Time</th><th>Click</th><th>Say</th></tr>
+    <tr><td>0:00</td><td>Start on <b>Start here</b>.</td><td>"Payroll errors are found days before payday, fixed in a rush, and repeat next month, because the person who caused them never hears about it. Upstream checks each pay change when it's typed."</td></tr>
+    <tr><td>0:15</td><td><b>Open the app</b> → PC-1042.</td><td>"Tom, a manager, raised Lena from €72k to €84k, starting 1 Jan 2027. Three checks ran. Minimum wage passes, and notice it's checked against the 2027 rate, €14.60, not today's."</td></tr>
+    <tr><td>0:35</td><td>Point at the amber row and the gap meter.</td><td>"The EU pay-gap check fires: L4 in Germany goes from 4.6% to 6.2%. Here women are paid more, so raising a woman widens it. The law counts both directions."</td></tr>
+    <tr><td>0:50</td><td>Point at the assistant. Click <b>Preview</b> → <b>Use justification</b> → <b>Approve with justification</b>.</td><td>"It works out that €73,900 keeps it at 4.9%. Or you keep €84k and store an objective reason. Approve stays locked until you do. The AI drafts; it never decides."</td></tr>
+    <tr><td>1:15</td><td>Nav → <b>Pay-Gap Readiness</b>.</td><td>"That approval flows straight into the EU readiness view: gaps per level, how many are justified. Compliance becomes a by-product of daily decisions."</td></tr>
+    <tr><td>1:35</td><td>Nav → <b>Rule-Change Radar</b>.</td><td>"Law changes become a to-do list: 22 people in Germany fall below the new minimum, about €21.7k a year, plus 4 minijobs that would break their limit."</td></tr>
+    <tr><td>1:50</td><td>Nav → <b>Rule Packs</b>, open one rule.</td><td>"Every rule is real law with a source and a date. In the eval it caught all 32 planted errors; a naive checker missed 2 and raised 1 false alarm. The 100% is expected for fixed rules; the point is the effective-date and direction cases."</td></tr>
+  </table>
+</section>
+
+<!-- 8 -->
+<section id="questions">
+  <h2><span class="n">8</span>Questions they might ask</h2>
+
+  <div class="qa"><div class="q">"What's not real yet?"</div>
+  <div class="a">The employees are fake, generated in the browser. There's no backend, no login and no HR-system integration: "Entered via Personio" is a label, not a connection. The assistant uses templates and keyword matching, not an LLM. Refreshing loses everything. Of the four pillars in my PRD, I built change-time checks, the rule radar and the pay-gap guard; incidents and root cause aren't built. The laws are real, checked from secondary sources, but this isn't legal advice.</div></div>
+
+  <div class="qa"><div class="q">"What was hardest?"</div>
+  <div class="a">Getting the pay-gap trigger right. My first version fired whenever a group was over 5%, including a raise that <em>narrowed</em> the gap. That's the kind of false alarm that makes managers stop reading. I built a naive baseline next to the real engine to prove it, then changed the rule to "fire only when the change widens the gap to 5% or more". The second hard part was effective dates: a raise for January has to be checked against January's law.</div>
+  <div class="cv">Connect to your CV: root-cause analysis at Datachamps, where you used data to trace inefficiencies and cut manual overhead by 50–60%. Same habit: measure, find the real cause, then fix it.</div></div>
+
+  <div class="qa"><div class="q">"Your eval says 100%. Isn't that meaningless?"</div>
+  <div class="a">Partly, and the README says so. The rules are deterministic and the test labels come from the same definitions, so 100% is expected. The value is the comparison: the naive checker scores 93.8% recall and 96.8% precision, and the misses are exactly the date and direction cases. The next step is noisy data: missing hours, annual pay typed into a monthly field.</div></div>
+
+  <div class="qa"><div class="q">"Why would you flag a raise for a woman?"</div>
+  <div class="a">Article 10 is about a gap of 5% in either direction within a group of workers doing comparable work. In Lena's group women already earn more on average, so a big raise for her widens it. Upstream doesn't say "don't do it". It says "here's the amount that stays under 5%, or record an objective reason". The human decides.</div></div>
+
+  <div class="qa"><div class="q">"Why not let an LLM decide whether a pay change is legal?"</div>
+  <div class="a">Pay and compliance decisions need to be repeatable and traceable to a law. So rules decide and return structured facts, and the narrator only turns them into English. An LLM can slot in behind the same interface to write better explanations or draft rule updates, but a human approves any rule change and any pay change.</div>
+  <div class="cv">Connect to your CV: you led product for Monthly Close, which uses AI-driven GST and cash reconciliation for paying clients. Prepare one true example from there of where the AI suggested and a person checked.</div></div>
+
+  <div class="qa"><div class="q">"How would this get adopted in a real company?"</div>
+  <div class="a">Start with the payroll lead, who feels the pain, and one country. Connect to the HR system so every pay change is checked automatically, and send findings to the person who entered the change, with the fix included. Measure the share of errors caught at least 5 days before cutoff, and the false-alarm rate, so input owners keep trusting it.</div>
+  <div class="cv">Connect to your CV: you owned an HRM platform at Datachamps end to end and tracked adoption after every release. That's the same rollout muscle.</div></div>
+
+  <div class="qa"><div class="q">"You're not from payroll. Why should we trust your domain judgement?"</div>
+  <div class="a">I didn't guess. Every rule in the app is tied to a written source and a date, and I documented where sources disagree, for example India's 50% wages rule, where restructuring is disputed and the rules are still pending. I also marked what I couldn't confirm, like the 2027 minijob limit, instead of inventing it.</div>
+  <div class="cv">Connect to your CV: Founder's Office work across finance and compliance-sensitive workflows, turning fuzzy needs into requirement docs for leadership.</div></div>
+</section>
+
+<!-- 9 -->
+<section id="glossary">
+  <h2><span class="n">9</span>Glossary</h2>
+  <dl class="gloss">
+    <div class="gloss-h">Payroll basics</div>
+    <dt>Payroll / payroll run</dt><dd>Calculating and paying every employee's salary for a period, usually monthly.</dd>
+    <dt>Cutoff</dt><dd>The last date inputs can change before a payroll run is processed.</dd>
+    <dt>Input owner</dt><dd>The person who entered a change: a manager, HR partner or recruiter.</dd>
+    <dt>HRIS</dt><dd>HR information system, where employee records live (e.g. Personio, mentioned as a label in the demo).</dd>
+    <dt>EOR</dt><dd>Employer of Record: a company that legally employs people on your behalf in another country.</dd>
+    <dt>Shift left</dt><dd>Catching problems earlier in a process. Borrowed from software testing.</dd>
+    <dt>Hero save</dt><dd>A last-minute manual fix before payday. The PRD counts it as a control gap, not a win.</dd>
+    <dt>Total Rewards</dt><dd>The HR team in charge of pay and benefits policy.</dd>
+    <dt>Pay band / level</dt><dd>A job grade (L1–L6 here) with a salary range.</dd>
+
+    <div class="gloss-h">EU pay transparency</div>
+    <dt>EU Pay Transparency Directive</dt><dd>EU law 2023/970 on equal pay for men and women. Countries had to adopt it by 7 Jun 2026.</dd>
+    <dt>Directive / transposition</dt><dd>A directive sets goals; each country must turn it into national law ("transpose" it). DE, ES and NL missed the deadline.</dd>
+    <dt>Gender pay gap (mean)</dt><dd>(Average male hourly pay − average female hourly pay) ÷ average male pay. Negative means women are paid more.</dd>
+    <dt>Unadjusted gap</dt><dd>The raw gap across everyone, not controlling for job, level or hours.</dd>
+    <dt>Median gap</dt><dd>The same, using the middle value instead of the average.</dd>
+    <dt>Quartile shares</dt><dd>Share of women in each quarter of the pay range, lowest to highest.</dd>
+    <dt>Category of workers</dt><dd>Workers doing the same or equal-value work. In Upstream: country × job level, e.g. "DE:L4".</dd>
+    <dt>Art. 7</dt><dd>Workers' right to ask about pay levels by gender. Applies to all employers.</dd>
+    <dt>Art. 9</dt><dd>Gap reporting: 250+ workers yearly, 150–249 every 3 years (from Jun 2027), 100–149 from Jun 2031.</dd>
+    <dt>Art. 10 / joint pay assessment</dt><dd>If a category's gap is ≥ 5%, not justified and not fixed in 6 months, the employer must review pay with worker representatives.</dd>
+    <dt>Objective justification</dt><dd>A gender-neutral reason for a pay difference: performance, market rate, scope of role, tenure.</dd>
+
+    <div class="gloss-h">Country rules</div>
+    <dt>MiLoG</dt><dd>Germany's minimum wage law. €13.90/h from 1 Jan 2026, €14.60/h from 1 Jan 2027.</dd>
+    <dt>Minijob</dt><dd>German small job with lower social contributions, capped at €603/month (2026).</dd>
+    <dt>SGB IV § 8</dt><dd>The German social code section that sets the minijob limit.</dd>
+    <dt>Estatuto de los Trabajadores, Art. 31</dt><dd>Spanish law: workers get two extra payments a year (14 payments in total).</dd>
+    <dt>Pagas extraordinarias</dt><dd>Those two extra payments, e.g. at Christmas.</dd>
+    <dt>Prorrateo</dt><dd>Spreading the extras across 12 monthly payments. Allowed only if the collective agreement says so.</dd>
+    <dt>Convenio colectivo</dt><dd>Spanish collective agreement between employers and unions.</dd>
+    <dt>Code on Wages</dt><dd>Indian labour code, notified 21 Nov 2025; detailed rules still pending.</dd>
+    <dt>CTC</dt><dd>Cost to company: total annual pay package in India.</dd>
+    <dt>Basic / DA / retaining allowance</dt><dd>Indian pay parts that count as "wages". Must be at least 50% of pay for statutory calculations.</dd>
+    <dt>PF / EPF</dt><dd>Provident Fund, India's retirement savings: 12% of wages, with a ₹15,000/month wage ceiling.</dd>
+    <dt>Gratuity</dt><dd>A lump sum paid in India when an employee leaves after long service; calculated on wages.</dd>
+    <dt>Phoenix</dt><dd>Canada's failed federal pay system; the source of the "errors start in HR processes" lesson.</dd>
+
+    <div class="gloss-h">Product and tech</div>
+    <dt>Rule pack</dt><dd>The set of rules for one jurisdiction, each with value, date, status and source.</dd>
+    <dt>Effective date</dt><dd>The date a pay change or rule version starts to apply.</dd>
+    <dt><code>valueAt()</code></dt><dd>Function that returns a rule's value in force on a given date.</dd>
+    <dt>Finding</dt><dd>One check's result: rule id, severity and facts. No text.</dd>
+    <dt>Severity</dt><dd>block (can't approve) · warning (needs action) · info · pass.</dd>
+    <dt>Narrator</dt><dd>The layer that turns findings into English. Templates today; an LLM could replace it.</dd>
+    <dt>Deterministic</dt><dd>Same input, same output, every time.</dd>
+    <dt>Synthetic data</dt><dd>Fake but realistic data. Here: "Northwind Labs", 330 employees, no real people.</dd>
+    <dt>Seed / mulberry32</dt><dd>A fixed starting number for a random generator, so data is identical each run.</dd>
+    <dt>Calibration / grid search</dt><dd>Trying many settings and keeping the one whose gap is closest to the target.</dd>
+    <dt>Eurostat</dt><dd>The EU's statistics office; source of the national gap targets (to be confirmed).</dd>
+    <dt>Planted error</dt><dd>A mistake inserted on purpose so the eval can check it gets caught.</dd>
+    <dt>Recall / precision</dt><dd>Recall: share of real errors caught. Precision: share of alerts that were real.</dd>
+    <dt>False positive</dt><dd>An alert on something that was actually fine.</dd>
+    <dt>Baseline</dt><dd>A simpler "naive" checker used for comparison.</dd>
+    <dt>Binary search</dt><dd>Halving a range repeatedly to find a boundary; used to find the €73,900 cap.</dd>
+    <dt>Incident / fingerprint / postmortem</dt><dd>Software reliability ideas in the PRD (not built): group repeat errors, find the root cause, write it up without blame.</dd>
+    <dt>React / TypeScript / Vite / Tailwind</dt><dd>UI library / typed JavaScript / dev server and bundler / CSS utility classes.</dd>
+    <dt>Vitest</dt><dd>The test runner; 42 tests pass.</dd>
+    <dt>Netlify / Vercel</dt><dd>Static hosting services. The repo has config for both.</dd>
+  </dl>
+</section>
+
+<!-- 10 -->
+<section id="real">
+  <h2><span class="n">10</span>What's real and what's not</h2>
+  <div class="two">
+    <div>
+      <h3><span class="tag real">Real</span></h3>
+      <ul>
+        <li>Rule values and dates, taken from real law (secondary sources, verified 28 Nov 2026).</li>
+        <li>The rule engine, gap maths and the €73,900 cap calculation.</li>
+        <li>42 unit tests, all passing (ran today).</li>
+        <li>The eval output: 32/32 caught vs 93.8% / 96.8% for the baseline (ran today).</li>
+        <li>Approve → Readiness flow updates live.</li>
+      </ul>
+    </div>
+    <div>
+      <h3><span class="tag fake">Mocked or scripted</span></h3>
+      <ul>
+        <li>All 330 employees are synthetic. Lena is a fixed demo record.</li>
+        <li>"Entered via Personio", Meera Shah's comment and the 09:14 times are seeded text.</li>
+        <li>Assistant answers are templates with keyword matching.</li>
+        <li>Draft justifications are templates (e.g. "Exceeds Expectations rating" is made up).</li>
+        <li>The Art. 9 report is a mock. Eurostat gap targets are approximate.</li>
+        <li>The eval's labels come from the same rule definitions.</li>
+      </ul>
+    </div>
+  </div>
+  <h3><span class="tag none">Missing</span></h3>
+  <ul>
+    <li>No backend, database, login or role-based access. A refresh resets everything.</li>
+    <li>No HRIS / EOR / payroll-provider integration.</li>
+    <li>PRD pillar 2 (incidents, root cause, postmortems, hero log) and the cycle-health dashboard are not built.</li>
+    <li>PRD scope said 600 employees and 7 countries; the build has 330 employees and 4 countries (DE, ES, NL, IN).</li>
+    <li>PRD event checks like leaver-after-cutoff, bank-account change and ×12 salary errors are not built.</li>
+    <li>No Netherlands-specific rules (the app says so). The 2027 minijob limit is not in the pack.</li>
+    <li>No demo GIF (<code>docs/demo.gif</code> is referenced in the README but doesn't exist).</li>
+  </ul>
+  <h3>Next steps</h3>
+  <ol>
+    <li>Commit or drop the uncommitted Welcome/Explainer changes, and update the README screen list to match.</li>
+    <li>Fix the README calibration numbers to match the eval output (see the note below).</li>
+    <li>Record the demo GIF.</li>
+    <li>Make the eval harder: noisy labels, missing hours, annual pay typed as monthly.</li>
+    <li>Build a slice of pillar 2: group repeat errors into incidents with a root cause.</li>
+    <li>Swap in an LLM narrator behind the existing interface, with the rules still deciding.</li>
+  </ol>
+  <div class="warn"><b>Inconsistencies found:</b> README says the generated gaps are DE 18.0% and NL 14.0%; <code>npm run eval</code> prints DE 18.5% and NL 14.3% (ES 8.8% matches). PRD flow 1 says Lena's group goes 3.8% → 6.1%; the app shows 4.6% → 6.2%. README says "deployed on Vercel"; the last commit adds Netlify config, and both config files exist.</div>
+</section>
+
+<footer>Private notes. Delete EXPLAINER.html before pushing or sharing.</footer>
+</div>
+</body>
+</html>

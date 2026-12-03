@@ -2,6 +2,10 @@
 
 > **Fix payroll at the source, not on payday.**
 
+### 👉 [Open the live prototype](https://virajsangale10.github.io/upstream/)
+
+**https://virajsangale10.github.io/upstream/**: works on phone and desktop with no install or login. On a phone you get a bottom tab bar; on a laptop you get the full desktop layout. Tap **"Show me around (1 minute)"** for a guided tour.
+
 Upstream checks every pay change (raise, offer, new hire) **at the moment it's entered**, against real labour law. It also warns when the change widens the gender pay gap under the **EU Pay Transparency Directive**.
 
 PM portfolio project · [PRD](PRD.md) · [Laws & data](docs/LAWS_AND_DATA.md)
@@ -125,5 +129,5 @@ npm install
 npm run dev      # app
 npm test         # unit tests
 npm run eval     # recall / precision
-npm run build    # production build (Netlify: netlify.toml at repo root builds app/)
+npm run build    # production build (GitHub Pages: .github/workflows/pages.yml · Netlify: netlify.toml)
 ```

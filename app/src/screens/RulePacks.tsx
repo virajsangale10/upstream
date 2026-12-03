@@ -1,174 +1,120 @@
-// Rule Packs: matches Figma frame "Rule Packs" (UPSTREAM UI). Every row comes from src/rules/packs.ts.
+// Rule book. Figma: 13:1641. Every row comes from src/rules/packs.ts.
 import { useState } from 'react'
-import { ExternalLink, Link2, X } from 'lucide-react'
-import { AS_OF, RULES, type Jurisdiction, type Rule, type RuleVersion } from '../rules/packs'
-import { cn, fmtDate } from '../lib'
-import { Card, MonoChip, PageHeader, TopNav } from '../components/ui'
+import { ArrowRight, CircleCheck, Clock, Search } from 'lucide-react'
+import { AS_OF, RULES, versionAt, type Jurisdiction, type Rule, type RuleVersion } from '../rules/packs'
+import { cn, COUNTRY_NAME, fmtDate } from '../lib'
+import { useStore } from '../state/store'
+import { More, MoreGroup, PageHeader, Pill, Shell } from '../components/ui'
 
-const TABS: [Jurisdiction, string][] = [
-  ['EU', 'EU'],
-  ['DE', 'Germany'],
-  ['ES', 'Spain'],
-  ['IN', 'India'],
-  ['NL', 'Netherlands'],
-]
-
-export function fmtValue(v: RuleVersion): string {
-  if (typeof v.value === 'string') return v.value
-  switch (v.unit) {
-    case '€/hour':
-      return `€${v.value.toFixed(2)}/h`
-    case '€/month':
-      return `€${v.value}/month`
-    case '₹/month':
-      return `₹${v.value.toLocaleString('en-IN')}/month`
-    case 'extra payments / year':
-      return `${v.value} per year`
-    case 'months':
-      return `${v.value} months`
-    default:
-      return v.unit.startsWith('%') ? `${v.value}%` : `${v.value} ${v.unit}`
-  }
+const ORDER: Jurisdiction[] = ['DE', 'EU', 'ES', 'IN', 'NL']
+const name = (j: Jurisdiction) => (j === 'EU' ? 'EU' : COUNTRY_NAME[j])
+/** Plain names and one-line summaries. The legal wording stays in the opened row. */
+const PLAIN: Record<string, [string, string]> = {
+  EU_PTD_ART10: ['Pay gap that needs a reason', 'A gap this big in one job group needs a fair reason.'],
+  EU_PTD_ART10_REMEDY: ['Time to fix a gap', 'After that, a formal pay review follows.'],
+  EU_PTD_ART9_250: ['Pay-gap report, 250 people or more', 'First report by 7 June 2027.'],
+  EU_PTD_ART9_150: ['Pay-gap report, 150 to 249 people', 'First report by 7 June 2027.'],
+  EU_PTD_ART9_100: ['Pay-gap report, 100 to 149 people', 'First report by 7 June 2031.'],
+  EU_PTD_ART7: ['Right to ask about pay', 'Workers can ask how their pay compares.'],
+  DE_MIN_WAGE: ['Minimum wage', 'Yearly pay divided by hours must not be below this.'],
+  DE_MINIJOB_LIMIT: ['Minijob limit', 'Above this it counts as a regular job.'],
+  ES_EXTRA_PAYMENTS: ['Extra payments', 'Two more payments a year, one at Christmas.'],
+  ES_PRORRATEO: ['Spreading them over 12 months', 'The company cannot decide this alone.'],
+  IN_WAGES_50: ['Basic pay share', 'Basic pay counts as at least half of total pay.'],
+  IN_PF_CEILING: ['Pension fund ceiling', 'The employer pays 12%, up to this amount.'],
 }
 
-function Status({ v }: { v: RuleVersion }) {
-  const [cls, label] =
-    v.status === 'notified_rules_pending'
-      ? ['bg-amber-bg text-amber-ink', 'Notified · rules pending']
-      : v.effectiveFrom > AS_OF
-        ? ['bg-[#e0f2fe] text-[#0c4a6e]', 'Upcoming']
-        : ['bg-[#dcfce7] text-[#14532d]', 'In force']
-  return <span className={cn('rounded-full px-2 py-0.5 text-[12px] leading-4 font-medium tracking-[0.1px] whitespace-nowrap', cls)}>{label}</span>
+function fmtValue(v: RuleVersion): string {
+  if (typeof v.value === 'string') return v.value.replace('Only if agreement allows', 'Only if the collective agreement allows it').replace('All employers', 'Every company')
+  if (v.unit === '€/hour') return `€${v.value.toFixed(2)} an hour`
+  if (v.unit === '€/month') return `€${v.value} a month`
+  if (v.unit === '₹/month') return `₹${v.value.toLocaleString('en-IN')} a month`
+  if (v.unit === 'extra payments / year') return `${v.value} a year`
+  if (v.unit === 'months') return `${v.value} months`
+  return v.unit.startsWith('%') ? `${v.value}%` : `${v.value} ${v.unit}`
 }
+
+/** Shown when details are on, or when a search finds them. */
+const EXTRA = ['EU_PTD_ART9_250', 'EU_PTD_ART9_150', 'EU_PTD_ART9_100', 'IN_PF_CEILING']
+const usedIn = (r: Rule) => [...new Set(r.usedBy.map((u) => u.split(':')[0].replace('Pay Change Check', 'Pay changes').replace('Rule-Change Radar', 'Law changes').replace('Pay-Gap Readiness', 'Pay gaps')))].join(', ')
 
 export default function RulePacks() {
-  const [tab, setTab] = useState<Jurisdiction>('DE')
-  const [sel, setSel] = useState<{ rule: Rule; v: RuleVersion } | null>(() => {
-    const r = RULES.find((x) => x.id === 'DE_MIN_WAGE')!
-    return { rule: r, v: r.versions[0] }
-  })
-  const rows = RULES.filter((r) => r.country === tab).flatMap((rule) => rule.versions.map((v) => ({ rule, v })))
-
+  const { detailed } = useStore()
+  const [q, setQ] = useState('')
+  const [tab, setTab] = useState<Jurisdiction | 'all'>('all')
+  const match = (r: Rule) => `${(PLAIN[r.id] ?? []).join(' ')} ${r.name} ${r.law} ${r.explanation} ${name(r.country)}`.toLowerCase().includes(q.trim().toLowerCase())
+  const groups = ORDER.filter((j) => tab === 'all' || tab === j)
+    .map((j) => ({ j, rules: RULES.filter((r) => r.country === j && match(r) && (detailed || q.trim() || !EXTRA.includes(r.id))) }))
+    .filter((x) => x.rules.length || (x.j === 'NL' && !q.trim()))
   return (
-    <div className="min-h-screen bg-canvas">
-      <TopNav chip={`${TABS.length} jurisdictions`} />
-      <main className="mx-auto flex max-w-[1280px] flex-col gap-6 px-6 pt-8 pb-24">
-        <div className="flex flex-col gap-4">
-          <PageHeader title="Rule Packs" sub="Statutory rules from real law, each with its effective date, status and source. Verified 28 Nov 2026 from secondary sources; not legal advice." />
-          <div role="tablist" className="flex flex-wrap gap-1 border-b border-line pb-[9px]">
-            {TABS.map(([j, label]) => (
-              <button
-                key={j}
-                role="tab"
-                aria-selected={tab === j}
-                onClick={() => setTab(j)}
-                className={cn('rounded-lg px-3 pt-2.5 pb-2 text-[13px] leading-[18px] font-medium', tab === j ? 'bg-brand text-white' : 'text-ink-2 hover:bg-chip')}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+    <Shell>
+      <PageHeader title="Every rule we check" sub="Real laws with a source. Last checked 28 Nov 2026. This is not legal advice." />
+      <section className="flex flex-col gap-4">
+        <label className="relative">
+          <Search size={18} className="absolute top-1/2 left-4 -translate-y-1/2 text-ink-2" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search rules" placeholder="Search, for example: minimum wage" className="h-12 w-full rounded-xl border border-line bg-white pr-4 pl-11 placeholder:text-ink-2" />
+        </label>
+        <div className="flex flex-wrap gap-2">
+          {(['all', 'EU', 'DE', 'ES', 'IN', 'NL'] as const).map((j) => (
+            <Pill key={j} on={tab === j} onClick={() => setTab(j)}>
+              {j === 'all' ? 'All' : name(j)}
+            </Pill>
+          ))}
         </div>
+      </section>
+      {groups.map(({ j, rules }) => (
+        <section key={j} className="flex flex-col gap-2 sm:mt-2">
+          <h2 className="text-[18px] leading-6 font-semibold">{name(j)}</h2>
+          <MoreGroup>
+            {rules.length ? rules.map((r) => <Row key={r.id} r={r} open={r.id === 'DE_MIN_WAGE'} />) : <p className="px-6 py-4 text-[14px] text-ink-2">No rules of its own here yet. EU rules apply.</p>}
+          </MoreGroup>
+        </section>
+      ))}
+      {!groups.length && <p className="rounded-xl border border-line bg-white px-6 py-8 text-center text-ink-2">No rule matches "{q}".</p>}
+    </Shell>
+  )
+}
 
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          <Card className="overflow-hidden lg:col-span-8">
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13px] leading-[18px]">
-                <thead className="border-b border-line bg-subtle">
-                  <tr className="text-ink-2">
-                    <th className="py-2.5 pr-2 pl-4 text-left font-medium">Rule</th>
-                    <th className="px-2 py-2.5 text-left font-medium">Value</th>
-                    <th className="px-2 py-2.5 text-left font-medium whitespace-nowrap">Effective from</th>
-                    <th className="px-2 py-2.5 text-left font-medium">Status</th>
-                    <th className="px-2 py-2.5 text-center font-medium">Source</th>
-                    <th className="py-2.5 pr-4 pl-2 text-right font-medium whitespace-nowrap">Last verified</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map(({ rule, v }, i) => {
-                    const on = sel?.rule.id === rule.id && sel.v === v
-                    return (
-                      <tr key={rule.id + v.effectiveFrom} onClick={() => setSel({ rule, v })} className={cn('cursor-pointer', i > 0 && 'border-t border-line', on ? 'bg-subtle' : 'hover:bg-subtle/60')}>
-                        <td className="py-3.5 pr-2 pl-4">
-                          <span className="flex items-center gap-2 font-semibold text-ink">
-                            {rule.name}
-                            <MonoChip className="px-1.5">{rule.country}</MonoChip>
-                          </span>
-                        </td>
-                        <td className="px-2 py-3.5 whitespace-nowrap text-ink">{fmtValue(v)}</td>
-                        <td className="px-2 py-3.5 whitespace-nowrap text-ink-2">{fmtDate(v.effectiveFrom)}</td>
-                        <td className="px-2 py-3.5">
-                          <Status v={v} />
-                        </td>
-                        <td className="px-2 py-3.5 text-center">
-                          <a href={rule.sourceUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label={`View ${rule.sourceName} source`} className="inline-flex text-ink-2 hover:text-brand">
-                            <Link2 size={14} />
-                          </a>
-                        </td>
-                        <td className="py-3.5 pr-4 pl-2 text-right whitespace-nowrap text-ink-2">{fmtDate(rule.lastVerified)}</td>
-                      </tr>
-                    )
-                  })}
-                  {tab === 'NL' && (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-6 text-ink-2">
-                        No Netherlands-specific rules in this pack yet. The EU Pay Transparency Directive applies (see the EU tab); the Netherlands missed the 7 Jun 2026 transposition deadline, so checks use the directive text.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-
-          {sel && (
-            <aside className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-white p-[21px] shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)] lg:col-span-4">
-              <div className="flex items-start justify-between gap-3 border-b border-line pb-[13px]">
-                <div className="flex flex-col gap-1">
-                  <h2 className="display text-[28px] leading-[34px]">{sel.rule.name}</h2>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <MonoChip className="whitespace-normal">
-                      {sel.rule.country} · {sel.rule.law}
-                    </MonoChip>
-                    <span className="display text-[22px] leading-[28px] text-brand">{fmtValue(sel.v)}</span>
-                  </div>
-                </div>
-                <button onClick={() => setSel(null)} aria-label="Close rule drawer" className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-2 hover:bg-subtle">
-                  <X size={18} />
-                </button>
-              </div>
-              <section className="flex flex-col gap-1">
-                <h3 className="text-[13px] leading-[18px] font-semibold">Plain-English explanation</h3>
-                <p className="text-[13px] leading-[21px] text-ink-2">{sel.rule.explanation}</p>
-                {sel.v.note && <p className="text-[12px] leading-4 text-ink-3">{sel.v.note}</p>}
-                <a href={sel.rule.sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-brand hover:underline">
-                  Source: {sel.rule.sourceName} <ExternalLink size={11} />
-                </a>
-              </section>
-              <section className="flex flex-col gap-2">
-                <h3 className="text-[13px] leading-[18px] font-semibold">Checks using this rule</h3>
-                {sel.rule.usedBy.map((u) => (
-                  <div key={u} className="flex items-center justify-between rounded-lg bg-subtle px-3 py-2 text-[13px] leading-[18px]">
-                    {u}
-                    <span className="font-mono text-[11px] text-ink-2">Active</span>
-                  </div>
-                ))}
-              </section>
-              <section className="flex flex-col gap-2 border-t border-line pt-[9px]">
-                <h3 className="text-[13px] leading-[18px] font-semibold">Version history</h3>
-                {[...sel.rule.versions].reverse().map((v, i, all) => (
-                  <div key={v.effectiveFrom} className="flex items-center justify-between">
-                    <span className={cn('font-mono text-[11px] leading-4 font-medium', v === sel.v ? 'text-ink' : 'text-ink-2')}>
-                      v{all.length - i} · {fmtValue(v)}
-                    </span>
-                    <span className="text-[12px] leading-4 font-medium tracking-[0.1px] text-ink-2">{fmtDate(v.effectiveFrom)}</span>
-                  </div>
-                ))}
-              </section>
-            </aside>
-          )}
-        </div>
-      </main>
-    </div>
+function Row({ r, open }: { r: Rule; open: boolean }) {
+  const { detailed } = useStore()
+  const v = versionAt(r.id, AS_OF) ?? r.versions[0]
+  const [label, sum] = PLAIN[r.id] ?? [r.name, r.explanation]
+  const pending = v.status === 'notified_rules_pending'
+  const upcoming = v.effectiveFrom > AS_OF
+  return (
+    <More
+      open={open}
+      title={
+        <span className="grid grid-cols-1 items-center gap-x-4 gap-y-1 md:grid-cols-[1.15fr_0.9fr_1.1fr_150px]">
+          <span>{label}</span>
+          <span className="text-[14px] leading-5 font-normal">{fmtValue(v)}</span>
+          <span className="text-[14px] leading-5 font-normal text-ink-2">{sum}</span>
+          <span className={cn('inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-0.5 text-[13px] leading-[18px] font-medium md:justify-self-end', pending || upcoming ? 'bg-amber-bg text-amber' : 'bg-brand-soft text-brand')}>{pending || upcoming ? <Clock size={14} /> : <CircleCheck size={14} />}
+            {pending ? 'Rules not final' : upcoming ? 'Coming' : 'In force'}</span>
+        </span>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p>{detailed ? r.explanation : sum}</p>
+        <ol className="flex flex-col gap-3 rounded-lg border border-line bg-white px-4 py-3 sm:flex-row sm:flex-wrap">
+          {r.versions.map((x, i) => (
+            <li key={x.effectiveFrom} className="flex items-center gap-2">
+              {i > 0 && <ArrowRight size={15} className="text-ink-2" />}
+              <span className={cn('size-2 shrink-0 rounded-full', x === v && !upcoming ? 'bg-brand' : 'bg-amber')} />
+              <span className={cn(x === v && 'font-semibold')}>{fmtValue(x)} {x.effectiveFrom > AS_OF ? 'from' : 'since'} {fmtDate(x.effectiveFrom)}</span>
+              <span className={cn('rounded-full px-2 text-[13px] leading-[22px] font-medium', x.effectiveFrom > AS_OF ? 'bg-amber-bg text-amber' : 'bg-brand-soft text-brand')}>{x.effectiveFrom > AS_OF ? 'Coming' : x === v ? 'Now' : 'Old'}</span>
+            </li>
+          ))}
+        </ol>
+        {detailed && r.versions.map((x) => x.note && <p key={x.note} className="text-ink-2">{x.note}</p>)}
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+          <span className="mr-auto font-medium text-ink-2">Used in: {usedIn(r)}.</span>
+          <span className="font-mono text-ink-2">{r.law}</span>
+          <a href={r.sourceUrl} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">
+            Read the source
+          </a>
+        </p>
+      </div>
+    </More>
   )
 }

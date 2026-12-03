@@ -26,14 +26,18 @@ Evidence (desk research, used instead of user interviews; see [docs](docs/LAWS_A
 
 *(GIF to be recorded once the screens are built.)*
 
-Screens (built to match the Figma file "UPSTREAM UI": Instrument Serif / Inter / JetBrains Mono, teal #005C55):
-0. **Welcome**: three-step onboarding, then "Try a sample pay change".
-1. **Pay Change Check** (hero): pick an employee, enter a new salary or offer, and see live findings with severity, rule, law citation and fix. It also shows a pay-gap meter (before → after), a justification box when the 5% trigger fires, and Approve / Send back to owner.
-2. **Rule-Change Radar**: upcoming law changes (e.g. DE €14.60/h on 1 Jan 2027), the employees each one affects, and the cost.
-3. **Pay-Gap Readiness**: for each EU entity, its Art. 9 band, the gap per category, the % of gaps justified, and a mock report.
-4. **Rule Packs**: every rule with its value, effective date, status and source link, plus a drawer showing the plain-English explanation, the checks that use the rule, and version history.
+Screens (v3, from the Figma section "UPSTREAM UI - V2"):
+1. **To do** (home): every pay change, most urgent first, with one sentence on what is wrong.
+2. **Pay change**: the problem in plain words, then the choices. Apply a fix in one click, write a reason, or send it back. Law names and maths are in rows you open.
+3. **Check a pay change**: enter a raise or an offer and see the result while you type.
+4. **Law changes**: who each change affects and what it costs. Create all the raises at once.
+5. **Pay gaps**: the groups that still need a reason, the cost to close a gap, and a report preview.
+6. **Rule book**: every rule with its value, dates and source.
+7. **Welcome** and **Help**.
 
-Demo story: PC-1042 is a raise for Lena Fischer (DE, L4) from €72,000 to €84,000, effective 1 Jan 2027. It widens the L4 gap from 4.6% to 6.2% (in this category women are paid more on average; Art. 10 applies to a gap in either direction). The assistant shows that €73,900 keeps the gap at 4.9%. Store a justification, then approve, and the change flows through to Readiness.
+Every decision can be undone, and work is saved in the browser.
+
+Demo story: Lena Fischer (Germany, level 4) is due a raise from €72,000 to €84,000 on 1 Jan 2027. It would move the pay gap from 4.6% to 6.2%. (Women are paid more on average here; Art. 10 counts a gap in either direction.) One click changes the raise to €73,900, which keeps the gap at 4.9%. Or you write a reason and approve the full amount.
 
 ## 3. How it works
 
@@ -51,7 +55,8 @@ pay change ──► rule engine (pure TS, in the browser) ──► Finding[] (
 - **Gap maths** ([`app/src/engine/gap.ts`](app/src/engine/gap.ts)): the mean gap on gross hourly pay, `(mean M − mean F) / mean M`. A category of workers is entity × job level. Hourly pay means part-time work isn't counted as a gap. Unrecorded gender is left out of the gap and reported as coverage. Also included: the median gap and quartile shares (Art. 9 indicators).
 - **Internal policy check** (labelled *internal*, not law): a raise over 25% needs a second approval. It appears in the checks list and is not scored in the evals.
 - **Art. 10 trigger**: fires when the change pushes the category's |gap| to **≥ 5%** *and* widens it. A change that narrows a gap that is already over 5% gets an info note, not an alert.
-- **Narrator** ([`app/src/narrator/narrator.ts`](app/src/narrator/narrator.ts)): an interface with `explain(finding)` and `sendBackMessage(findings)`. Today it uses templates; an LLM can be swapped in later behind the same interface. AI explains but never decides, and never changes pay without a human.
+- **Fixes** ([`app/src/engine/resolve.ts`](app/src/engine/resolve.ts)): turns each problem into one-click fixes. Every fix is checked again before it is offered.
+- **Narrator** ([`app/src/narrator/narrator.ts`](app/src/narrator/narrator.ts)): an interface that explains findings, words the options and writes the send-back message. It never invents the evidence for a reason; a person types it. Today it uses templates; an LLM can be swapped in later behind the same interface. AI explains but never decides, and never changes pay without a human.
 - **Data** ([`app/src/data/generate.ts`](app/src/data/generate.ts)): **Northwind Labs** is a synthetic company of 330 employees (DE 151, ES 103, NL 40, IN 36), seeded so every run gives the same data. For each EU entity, a grid search tunes the gender mix by level so the unadjusted gap lands near the public national figure:
 
   | Entity | Target (≈ Eurostat, rounded) | Generated |
@@ -105,7 +110,7 @@ The eval replays **330 records + 22 pay-change scenarios**. Together they contai
 
 **Honest caveat:** 100% is expected here, because the rules are deterministic and the labels come from the same definitions. The eval's value is regression safety and the boundary and effective-date cases, not proof that it would work on messy real data. Next step: noisy labels and messy inputs (missing hours, annual entered as monthly).
 
-Tests: `npm test` (Vitest) runs **42 tests** covering every rule, the gap maths, the Art. 9 bands, generator repeatability and calibration, and the eval.
+Tests: `npm test` (Vitest) runs **56 tests** covering every rule, the one-click fixes, the gap maths, the Art. 9 bands, generator repeatability and calibration, and the eval.
 
 ## 6. What's next
 - Incidents and root cause (PRD pillar 2): fingerprint repeat errors, blameless postmortem drafts, hero log

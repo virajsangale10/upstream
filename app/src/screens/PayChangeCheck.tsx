@@ -1,573 +1,524 @@
-// Pay Change Check: matches Figma frame "PC-1042 · Raise for Lena Fischer" (UPSTREAM UI).
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, ArrowUp, ChevronDown, CircleCheck, ExternalLink, FileText, Info, OctagonX, RefreshCw, Search, ShieldCheck, Sparkles, TriangleAlert, User } from 'lucide-react'
-import type { Finding, Justification } from '../domain/types'
-import { checkPayChange, checkPayGap, isError, maxPayUnderThreshold } from '../engine/checks'
-import { narrator, type Segment } from '../narrator/narrator'
-import { AS_OF } from '../rules/packs'
-import { cn, fmtDate, money } from '../lib'
-import { useStore, type ActivityItem, type Ticket } from '../state/store'
-import { MonoChip } from '../components/ui'
-
-const REASONS: { id: Justification['reason']; label: string }[] = [
-  { id: 'performance', label: 'Performance rating' },
-  { id: 'market', label: 'Market data' },
-  { id: 'scope', label: 'Scope of role' },
-  { id: 'tenure', label: 'Tenure' },
-]
-
-
-const firstName = (owner: string) => owner.replace(/\s*\(.*\)$/, '').split(' ')[0]
-const fullName = (owner: string) => owner.replace(/\s*\(.*\)$/, '')
+// One pay change. Figma: 13:218 decide, 13:401 reason, 13:633 must fix, 13:794 ready, 13:905 approved, 13:1918 send back, 13:2006 waiting.
+import { useMemo, useState, type ReactNode } from 'react'
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Info } from 'lucide-react'
+import type { Finding } from '../domain/types'
+import { isError } from '../engine/checks'
+import { categoryKey, payGap, withChange } from '../engine/gap'
+import { fixesFor, openProblems, populationBefore } from '../engine/resolve'
+import { groupName, narrator } from '../narrator/narrator'
+import { AS_OF, valueAt } from '../rules/packs'
+import { cn, COUNTRY_NAME, fmtDate, levelName, money } from '../lib'
+import { firstName, groupOf, GROUP_ORDER, nowLabel, ownerName, ticketFindings, useStore, type Group, type Ticket } from '../state/store'
+import { Card, DateField, inputCls, Modal, MonoChip, More, MoreGroup, Outline, Primary, Shell, TextLink, TONE } from '../components/ui'
+import ReasonForm from '../components/ReasonForm'
 
 export default function PayChangeCheck() {
-  const { tickets, currentId, employees, updateTicket, approve, sendBack } = useStore()
-  const t = tickets.find((x) => x.id === currentId) ?? tickets[0]
-  const { change } = t
+  const s = useStore()
+  const { tickets, currentId, employees, detailed, open: openTicket, go } = s
+  const t = tickets.find((x) => x.id === currentId)
+  const [sending, setSending] = useState(false)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [q, setQ] = useState<{ ask: string; answer: string } | null>(null)
+  const population = useMemo(() => (t ? populationBefore(t.change, employees) : []), [t, employees])
+  // The pager keeps the order things arrived in (by how serious they were), so it doesn't jump when you fix one.
+  const order = useMemo(() => {
+    const rank = (x: Ticket) => GROUP_ORDER.indexOf(groupOf({ ...x, change: x.original, status: 'open', justification: null, accepted: [], decidedFindings: undefined }, population))
+    return [...tickets].sort((a, b) => rank(a) - rank(b))
+  }, [tickets, population])
+
+  if (!t)
+    return (
+      <Shell narrow>
+        <h1 className="display text-[32px] leading-[38px]">We can't find this pay change</h1>
+        <p className="text-ink-2">It may have been undone or reset.</p>
+        <div>
+          <Primary onClick={() => go('todo')}>Back to To do</Primary>
+        </div>
+      </Shell>
+    )
+
+  const { change, original } = t
   const e = change.employee
-
-  // Evaluate against the population as it was before this change (so approved tickets keep their history).
-  const population = useMemo(() => employees.map((x) => (x.id === e.id ? { ...x, annualPay: e.annualPay } : x)), [employees, e])
-  const findings = useMemo(() => checkPayChange(change, population), [change, population])
+  const raise = change.kind === 'raise'
+  const findings = ticketFindings(t, employees)
+  const open = openProblems(findings, { justified: !!t.justification, accepted: t.accepted })
+  const g = groupOf(t, employees)
+  const owner = firstName(change.enteredBy)
+  const mine = owner === 'You'
+  const passed = findings.filter((f) => !isError(f)).length
   const gap = findings.find((f) => f.ruleId === 'EU_PTD_ART10')
-  const needsJust = !!gap?.needsJustification
-  const blocked = findings.some((f) => f.severity === 'block')
-  const cap = useMemo(() => maxPayUnderThreshold(change, population), [change, population])
-  const capGap = cap !== null ? (checkPayGap({ ...change, newAnnualPay: cap }, population)[0]?.facts.after as number) : null
-  const ctx = { change, findings, cap, capGap }
-  const open = findings.filter(isError)
-  const done = t.status !== 'open'
+  const hasGap = !!gap && !gap.facts.insufficientData
+  const pos = order.findIndex((x) => x.id === t.id)
+  const next = order.find((x) => x.id !== t.id && ['fix', 'decide', 'ready'].includes(groupOf(x, employees)))
+  const edits = describeEdits(t)
+  const gapFix = gap?.needsJustification ? (fixesFor(gap, change, population)[0] ?? null) : null
+  const ask = (text: string) => setQ({ ask: text, answer: narrator.answer(text, { change, findings, open, gapFix }) })
 
-  const approveLabel = needsJust ? 'Approve with justification' : 'Approve'
-  const approveDisabled = done || blocked || (needsJust && !t.justification)
-  const approveWhy = blocked ? 'Resolve blocking findings first' : needsJust && !t.justification ? 'Add a justification in the assistant panel first' : undefined
+  const title = (
+    <>
+      {raise ? (change.newAnnualPay === e.annualPay ? 'Pay review for ' : change.newAnnualPay < e.annualPay ? 'Pay cut for ' : 'Raise for ') : 'Offer for '}
+      <span className="italic">{e.name}</span>
+    </>
+  )
+
+  const hint = picked ? 'Save your reason above first' : g === 'fix' ? 'Pick a fix above first' : 'Pick an option above first'
+  const bar =
+    t.status !== 'open' ? undefined : open.length ? (
+      <>
+        <span className="text-[14px] leading-5 text-ink-2">
+          <span className={g === 'fix' ? 'text-stop' : ''}>{g === 'fix' ? 'Must be fixed before you can approve' : picked ? '1 thing left: save your reason' : `${open.length} thing${open.length === 1 ? '' : 's'} left to decide`}</span>
+          <span className="block text-[13px] sm:hidden">{hint}</span>
+        </span>
+        <span className="flex items-center gap-4">
+          <span className="hidden text-[14px] text-ink-2 sm:inline">{hint}</span>
+          <Primary disabled>Approve</Primary>
+        </span>
+      </>
+    ) : (
+      <>
+        <button type="button" onClick={() => setSending(true)} className="text-[14px] leading-5 font-medium text-ink-2 hover:underline">
+          Send it back instead
+        </button>
+        <Primary onClick={() => s.approve(t)}>Approve</Primary>
+      </>
+    )
 
   return (
-    <div className="min-h-screen bg-canvas">
-      {/* Contextual top bar */}
-      <header className="sticky top-0 z-20 border-b border-line bg-white px-4 lg:px-16">
-        <div className="mx-auto flex h-14 max-w-[1152px] items-center justify-between px-2 lg:px-6">
-          <TicketMenu current={t} />
-          <div className="flex items-center gap-2.5">
-            <button
-              disabled={done || open.length === 0}
-              onClick={() => sendBack(t, narrator.sendBackMessage(findings, e, change.enteredBy))}
-              className="rounded-lg border border-line bg-white px-[15px] py-[7px] text-[13px] leading-[18px] font-medium text-ink hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Send back to {firstName(change.enteredBy)}
-            </button>
-            <button
-              disabled={approveDisabled}
-              title={approveWhy}
-              onClick={() => approve(t)}
-              className="rounded-lg bg-brand px-3.5 py-1.5 text-[13px] leading-[18px] font-medium text-white hover:bg-[#004a44] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {approveLabel}
-            </button>
-          </div>
+    <Shell narrow bar={bar}>
+      <div className="flex items-center justify-between">
+        <button type="button" onClick={() => go('todo')} className="flex items-center gap-1.5 text-[14px] leading-5 font-medium text-ink-2 hover:text-ink">
+          <ArrowLeft size={17} /> To do
+        </button>
+        <div className="flex items-center gap-2 text-[13px] font-medium text-ink-2">
+          {pos + 1} of {order.length}
+          <Round label="Previous pay change" off={pos === 0} onClick={() => openTicket(order[pos - 1].id)}><ChevronLeft size={17} /></Round>
+          <Round label="Next pay change" off={pos === order.length - 1} onClick={() => openTicket(order[pos + 1].id)}><ChevronRight size={17} /></Round>
         </div>
-      </header>
-
-      <main className="mx-auto max-w-[1280px] px-4 pt-8 pb-24 lg:px-[88px]">
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-          {/* Ticket column */}
-          <div className="flex flex-col gap-6 lg:col-span-8">
-            <section className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1.5">
-                <h1 className="display text-[28px] leading-[34px]">
-                  {t.id} · Raise for <span className="italic">{e.name}</span>
-                </h1>
-                <p className="text-[13px] leading-[19px] text-ink-2">
-                  {e.role} · {money(e.annualPay, e.currency)} → <SalaryInput t={t} onChange={(n) => updateTicket(t.id, { change: { ...change, newAnnualPay: n }, justification: null })} /> / year (
-                  {change.newAnnualPay >= e.annualPay ? '+' : ''}
-                  {((change.newAnnualPay / e.annualPay - 1) * 100).toFixed(1)}%) · Effective {fmtDate(change.effectiveDate)}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusChip t={t} needsJust={needsJust} blocked={blocked} />
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-[11px] py-[5px] text-[13px] leading-[18px] font-medium text-ink-2">
-                  <User size={13} strokeWidth={2} /> {fullName(change.enteredBy)}
-                </span>
-                <MonoChip>
-                  {e.country} · {e.level}
-                </MonoChip>
-              </div>
-            </section>
-
-            <ChecksList findings={findings} t={t} />
-            <GapCard finding={gap} />
-            <Activity t={t} findings={findings} />
-          </div>
-
-          {/* Assistant */}
-          <aside className="lg:sticky lg:top-[88px] lg:col-span-4 lg:self-start">
-            <AssistantPanel t={t} ctx={ctx} needsJust={needsJust} />
-          </aside>
-        </div>
-      </main>
-    </div>
-  )
-}
-
-  function Activity({ t, findings }: { t: Ticket; findings: Finding[] }) {
-    const e = t.change.employee
-    const passed = findings.filter((f) => f.severity === 'pass').length
-    const openF = findings.filter(isError)
-    const checksItem: ActivityItem = {
-      kind: 'checks',
-      who: `Upstream ran ${findings.length} checks`,
-      text: `${passed} passed, ${openF.length} open${openF.length ? ` (${openF.map((f) => narrator.explain(f, e).short).join(', ')})` : ''}`,
-      at: t.activity[0]?.at ?? '',
-    }
-    const items = [t.activity[0], checksItem, ...t.activity.slice(1)].filter(Boolean)
-    return (
-      <section className="flex flex-col gap-3 pt-1">
-        <h2 className="display text-[28px] leading-[34px]">Activity</h2>
-        <ol className="flex flex-col gap-4">
-          {items.map((a, i) => (
-            <ActivityRow key={i} a={a} />
-          ))}
-        </ol>
-      </section>
-    )
-  }
-
-  function ActivityRow({ a }: { a: ActivityItem }) {
-    if (a.kind === 'comment' || a.kind === 'assistant') {
-      const initials = a.kind === 'assistant' ? null : a.who.split(' ').map((p) => p[0]).join('').slice(0, 2)
-      return (
-        <li className="flex items-start gap-3">
-          <div className="pt-0.5">
-            <div className={cn('grid size-7 place-items-center rounded-full text-[12px] font-medium', initials ? 'bg-track text-ink' : 'bg-brand text-white')}>
-              {initials ?? <Sparkles size={13} />}
-            </div>
-          </div>
-          <div className="min-w-0 flex-1 rounded-xl border border-line bg-white p-[13px]">
-            <div className="flex items-center justify-between">
-              <span className="text-[13px] leading-[18px] font-semibold">{a.who}</span>
-              <span className="text-[12px] leading-4 font-medium tracking-[0.1px] text-ink-2">{a.at}</span>
-            </div>
-            <p className="mt-1 text-[13px] leading-[18px] text-ink-2">
-              {a.kind === 'comment' && <span className="font-medium text-brand">@Upstream </span>}
-              {a.text}
-            </p>
-          </div>
-        </li>
-      )
-    }
-    const icon =
-      a.kind === 'entered' ? (
-        <div className="grid size-7 place-items-center rounded-full bg-chip text-ink-2">
-          <RefreshCw size={13} />
-        </div>
-      ) : a.kind === 'checks' ? (
-        <div className="grid size-7 place-items-center rounded-full bg-brand-soft text-brand">
-          <ShieldCheck size={13} />
-        </div>
-      ) : (
-        <div className="grid size-7 place-items-center rounded-full bg-brand-soft text-brand">
-          <CircleCheck size={13} />
-        </div>
-      )
-    return (
-      <li className="flex items-start gap-3">
-        <div className="pt-0.5">{icon}</div>
-        <div className="flex flex-col gap-0.5">
-          <p className="text-[13px] leading-[18px] font-medium">
-            {a.who} <span className="font-normal text-ink-2">· {a.text}</span>
-          </p>
-          <span className="text-[12px] leading-4 font-medium tracking-[0.1px] text-ink-2">{a.at}</span>
-        </div>
-      </li>
-    )
-  }
-
-  function AssistantPanel({ t, ctx, needsJust }: { t: Ticket; ctx: Parameters<typeof narrator.assistantSummary>[0]; needsJust: boolean }) {
-    const { addActivity } = useStore()
-    const s = narrator.assistantSummary(ctx)
-    const [q, setQ] = useState('')
-    const ask = (ev: FormEvent) => {
-      ev.preventDefault()
-      if (!q.trim()) return
-      addActivity(t.id, { kind: 'comment', who: 'You', text: q.trim(), at: 'Just now' })
-      addActivity(t.id, { kind: 'assistant', who: 'Upstream', text: narrator.answer(q, ctx), at: 'Just now' })
-      setQ('')
-    }
-    return (
-      <div className="flex flex-col gap-4 rounded-2xl border border-line bg-white p-[17px] shadow-[0px_20px_25px_-5px_rgba(0,0,0,0.1),0px_8px_10px_-6px_rgba(0,0,0,0.1)]">
-        <div className="flex items-center justify-between border-b border-line pb-[9px]">
-          <div className="flex items-center gap-2">
-            <div className="grid size-6 place-items-center rounded-full bg-brand text-white">
-              <Sparkles size={13} />
-            </div>
-            <h2 className="display text-[28px] leading-[34px] whitespace-nowrap">Upstream Assistant</h2>
-          </div>
-          <MonoChip>{t.id}</MonoChip>
-        </div>
-
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-2">
-            <p className="text-[13px] leading-[21px] text-ink">
-              {s.lead.map((seg: Segment, i: number) =>
-                seg.em ? (
-                  <span key={i} className={cn('display text-[22px] leading-[28px]', seg.accent && 'text-brand')}>
-                    {seg.t}
-                  </span>
-                ) : (
-                  <span key={i}>{seg.t}</span>
-                ),
-              )}
-            </p>
-            <p className="text-[13px] leading-[18px] text-ink-2">{s.note}</p>
-          </div>
-          {t.status === 'sent_back' && t.sentBackMessage ? (
-            <div className="rounded-xl border border-line bg-subtle p-[15px]">
-              <div className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
-                <FileText size={13} /> Sent to {fullName(t.change.enteredBy)}
-              </div>
-              <pre className="font-sans text-[12px] leading-[18px] whitespace-pre-wrap text-ink-2">{t.sentBackMessage}</pre>
-            </div>
-          ) : (
-            needsJust && <JustificationCard t={t} />
-          )}
-        </div>
-
-        <form onSubmit={ask} className="flex items-center gap-2 border-t border-line pt-[9px]">
-          <input
-            value={q}
-            onChange={(ev) => setQ(ev.target.value)}
-            placeholder="Ask Upstream or reply…"
-            className="min-w-0 flex-1 rounded-lg border border-line bg-subtle px-[13px] py-[10px] text-[13px] text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none"
-          />
-          <button aria-label="Send reply" className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand text-white hover:bg-[#004a44]">
-            <ArrowUp size={14} />
-          </button>
-        </form>
       </div>
-    )
-  }
 
-  function JustificationCard({ t }: { t: Ticket }) {
-    const { updateTicket } = useStore()
-    const e = t.change.employee
-    const [editing, setEditing] = useState(false)
-    const [reason, setReason] = useState<Justification['reason']>(t.justification?.reason ?? 'performance')
-    const [note, setNote] = useState(t.justification?.note ?? narrator.draftJustification(e, reason))
-    const stored = !!t.justification
-    const save = () => {
-      updateTicket(t.id, { justification: { categoryKey: `${e.country}:${e.level}`, reason, note: note.trim(), date: AS_OF, by: 'You (Payroll)' } })
-      setEditing(false)
-    }
-    return (
-      <div className="flex flex-col gap-2.5 rounded-xl border border-line bg-subtle p-[15px]">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-[13px] leading-[18px] font-semibold">
-            <FileText size={13} className="text-brand" /> {stored ? 'Justification stored' : 'Draft justification'}
-          </div>
-          <span className="text-[12px] leading-4 font-medium tracking-[0.1px] text-ink-2">Art. 10</span>
-        </div>
-        {editing ? (
-          <>
-            <label className="text-[12px] font-medium text-ink-2">
-              Objective, gender-neutral reason
-              <select
-                value={reason}
-                onChange={(ev) => {
-                  const r = ev.target.value as Justification['reason']
-                  setReason(r)
-                  setNote(narrator.draftJustification(e, r))
-                }}
-                className="mt-1 w-full rounded-lg border border-line bg-white px-2.5 py-2 text-[13px] text-ink focus:border-brand focus:outline-none"
-              >
-                {REASONS.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <textarea
-              value={note}
-              onChange={(ev) => setNote(ev.target.value)}
-              rows={4}
-              className="w-full rounded-lg border border-line bg-white px-2.5 py-2 text-[13px] leading-[18px] text-ink focus:border-brand focus:outline-none"
-            />
-            <p className="text-[12px] leading-4 text-ink-2">Stored as audit evidence for Art. 7 information requests.</p>
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setEditing(false)} className="rounded-lg px-3 py-1.5 text-[13px] font-medium text-ink-2 hover:bg-chip">
-                Cancel
-              </button>
-              <button disabled={note.trim().length < 20} onClick={save} className="rounded-lg bg-brand px-3 py-1.5 text-[13px] font-medium text-white disabled:opacity-50">
-                Use justification
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="text-[13px] leading-[18px] text-ink-2">{note}</p>
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-[12px] leading-4 font-medium tracking-[0.1px] text-ink-2">{stored ? `${REASONS.find((r) => r.id === reason)?.label} · audit evidence` : 'Audit-ready draft'}</span>
-              {t.status === 'open' && (
-                <button onClick={() => setEditing(true)} className="rounded-lg bg-brand px-3 py-1.5 text-[13px] leading-[18px] font-medium text-white hover:bg-[#004a44]">
-                  {stored ? 'Edit' : 'Preview'}
-                </button>
-              )}
-            </div>
-          </>
+      <div className="flex flex-col gap-1.5">
+        <h1 className="display text-[32px] leading-[38px]">{title}</h1>
+        <p className="text-ink-2">
+          {e.role}, {e.level === 'L1' ? `${COUNTRY_NAME[e.country]}. ${e.weeklyHours} hours a week` : e.city}. Entered by {mine ? 'you' : ownerName(change.enteredBy)}.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <ChangeCard key={`${change.newAnnualPay}-${change.effectiveDate}-${t.status}`} t={t} />
+        {t.status === 'open' && edits && (
+          <p className="px-1 text-[13px] leading-[18px] font-medium text-ink-2">
+            You changed {edits}. <button type="button" onClick={() => { setPicked(null); s.editChange(t.id, original, 'put back the numbers as entered') }} className="ml-1 font-medium text-brand hover:underline">Put back</button>
+          </p>
         )}
       </div>
-    )
-  }
 
-function SalaryInput({ t, onChange }: { t: Ticket; onChange: (n: number) => void }) {
-  const fmt = (n: number) => money(n, t.change.employee.currency)
-  const [v, setV] = useState(fmt(t.change.newAnnualPay))
-  useEffect(() => setV(fmt(t.change.newAnnualPay)), [t.id, t.change.newAnnualPay]) // eslint-disable-line react-hooks/exhaustive-deps
-  const commit = () => {
-    const n = Number(v.replace(/[^\d.]/g, ''))
-    if (n > 0 && n !== t.change.newAnnualPay) onChange(Math.round(n))
-    else setV(fmt(t.change.newAnnualPay))
-  }
-  return (
-    <input
-      aria-label="New annual pay"
-      value={v}
-      disabled={t.status !== 'open'}
-      onChange={(ev) => setV(ev.target.value)}
-      onBlur={commit}
-      onKeyDown={(ev) => ev.key === 'Enter' && (ev.target as HTMLInputElement).blur()}
-      style={{ width: `${Math.max(v.length, 4) + 1}ch` }}
-      className="border-b border-dashed border-ink-3 bg-transparent px-0.5 text-[13px] text-ink focus:border-brand focus:outline-none"
-    />
-  )
-}
+      {t.status === 'approved' && (
+        <Banner g="done" title={`Approved. ${hasGap ? `The ${levelName(e.level)} pay gap in ${COUNTRY_NAME[e.country]} ${gapNow(t, employees)}.` : 'It can go to payroll.'}`} small />
+      )}
+      {t.status === 'sent_back' && (
+        <section className="rounded-xl border border-line bg-chip p-4 sm:p-6">
+          <div className="flex items-center gap-3">
+            <TONE.waiting.Icon size={20} className="shrink-0 text-ink-2" />
+            <h2 className="display flex-1 text-[24px] leading-[30px]">{mine ? 'Waiting for a change' : `Waiting for ${owner}`}</h2>
+            <TextLink onClick={() => s.reopen(t)}>Reopen</TextLink>
+          </div>
+          <p className="mt-4 rounded-lg border border-line bg-white p-4 text-[14px] leading-5 whitespace-pre-wrap text-ink-2">{t.sentBackMessage}</p>
+        </section>
+      )}
+      {t.status === 'open' && !open.length && (
+        <Banner g="ready" title={`Good to go. Nothing is stopping this ${raise ? 'pay change' : 'offer'}.`} small>
+          {t.justification && (
+            <p className="mt-2">
+              <b className="font-semibold">Reason saved:</b> {t.justification.note}{' '}
+              <button type="button" className="font-medium text-brand hover:underline" onClick={() => s.updateTicket(t.id, { justification: null })}>Change</button>
+            </p>
+          )}
+          {t.accepted.length > 0 && (
+            <p className="mt-2">
+              You chose to go ahead. This is written in the history.{' '}
+              <button type="button" className="font-medium text-brand hover:underline" onClick={() => s.updateTicket(t.id, { accepted: [] })}>Change</button>
+            </p>
+          )}
+        </Banner>
+      )}
 
-function StatusChip({ t, needsJust, blocked }: { t: Ticket; needsJust: boolean; blocked: boolean }) {
-  const s =
-    t.status === 'approved'
-      ? { label: 'Approved', bg: 'bg-brand-soft', dot: 'bg-brand', ink: 'text-brand' }
-      : t.status === 'sent_back'
-        ? { label: `Sent back to ${firstName(t.change.enteredBy)}`, bg: 'bg-chip', dot: 'bg-ink-3', ink: 'text-ink-2' }
-        : blocked
-          ? { label: 'Blocked', bg: 'bg-red-50', dot: 'bg-red-600', ink: 'text-red-800' }
-          : needsJust && !t.justification
-            ? { label: 'Needs justification', bg: 'bg-amber-bg', dot: 'bg-amber', ink: 'text-amber-ink' }
-            : { label: needsJust ? 'Justified · ready to approve' : 'Ready to approve', bg: 'bg-brand-soft', dot: 'bg-brand', ink: 'text-brand' }
-  return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] leading-[18px] font-medium', s.bg, s.ink)}>
-      <span className={cn('size-2 rounded-full', s.dot)} /> {s.label}
-    </span>
-  )
-}
+      {t.status === 'open' &&
+        open.map((f, i) => (
+          <Problem
+            key={f.ruleId}
+            f={f}
+            t={t}
+            compact={picked === f.ruleId}
+            onPick={(v) => setPicked(v ? f.ruleId : null)}
+            last={i === open.length - 1}
+            onSend={() => setSending(true)}
+            onAccept={(title) => {
+              s.updateTicket(t.id, { accepted: [...t.accepted, f.ruleId], activity: [...t.activity, { who: 'You', text: `chose "${title}"`, at: nowLabel() }] })
+            }}
+          />
+        ))}
 
-function ChecksList({ findings, t }: { findings: Finding[]; t: Ticket }) {
-  const [all, setAll] = useState(false)
-  const [expanded, setExpanded] = useState<string | null>(null)
-  const e = t.change.employee
-  const open = findings.filter(isError).length
-  const shown = all ? findings : findings.filter((f) => f.severity !== 'info')
-  return (
-    <section className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between">
-        <h2 className="display text-[28px] leading-[34px]">
-          Checks · {findings.length} run · {open} open
-        </h2>
-        {shown.length < findings.length || all ? (
-          <button onClick={() => setAll(!all)} className="text-[13px] leading-[18px] font-medium text-ink-2 hover:text-ink">
-            {all ? 'Show fewer' : `Show all ${findings.length}`}
-          </button>
-        ) : null}
-      </div>
-      <ul className="overflow-hidden rounded-xl border border-line bg-white">
-        {shown.map((f, i) => {
-          const n = narrator.explain(f, e)
-          const key = `${f.ruleId}-${i}`
-          const isOpen = expanded === key
-          return (
-            <li key={key} className={cn(i > 0 && 'border-t border-line', f.severity === 'warning' && 'bg-amber-bg/45', f.severity === 'block' && 'bg-red-50')}>
-              <button onClick={() => setExpanded(isOpen ? null : key)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
-                <span className="flex items-center gap-3">
-                  <SevIcon s={f.severity} />
-                  <span className={cn('text-[13px]', isError(f) ? 'leading-[18px] font-semibold text-ink' : 'leading-[19px] text-ink-2')}>{n.title}</span>
-                </span>
-                <span className="flex items-center gap-2">
-                  <MonoChip>{n.short}</MonoChip>
-                  <ChevronDown size={14} className={cn('text-ink-3 transition-transform', isOpen && 'rotate-180')} />
-                </span>
-              </button>
-              {isOpen && (
-                <div className="flex flex-col gap-1.5 px-4 pb-3 pl-[50px] text-[13px] leading-[19px] text-ink-2">
-                  <p>{n.explanation}</p>
-                  {n.fix && (
-                    <p>
-                      <span className="font-medium text-ink">Fix: </span>
-                      {n.fix}
-                    </p>
-                  )}
-                  <p className="flex flex-wrap items-center gap-2 text-[12px]">
-                    <MonoChip>{n.citation}</MonoChip>
-                    {n.sourceUrl && (
-                      <a href={n.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-brand hover:underline">
-                        Source <ExternalLink size={11} />
-                      </a>
+      <MoreGroup>
+        {(t.status !== 'approved' || detailed) && <More title={passed === findings.length ? `All ${findings.length} checks passed` : `All ${findings.length} checks (${passed} passed)`}>
+          <ul className="flex flex-col gap-3">
+            {findings.map((f, i) => {
+              const n = narrator.explain(f)
+              const tone = TONE[f.severity === 'block' ? 'fix' : isError(f) ? 'decide' : 'ready']
+              return (
+                <li key={i} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                  <span className="flex min-w-0 flex-1 basis-[320px] items-start gap-2.5">
+                    <tone.Icon size={17} className={cn('mt-0.5 shrink-0', tone.text)} />
+                    <span>{isError(f) && !detailed ? n.title : `${n.title}: ${n.explanation}`}</span>
+                  </span>
+                  <span className="flex items-center gap-3 pl-7 text-[13px] sm:pl-0">
+                    {n.sourceUrl ? (
+                      <>
+                        <MonoChip>{n.citation.replace(' · ', ', ')}</MonoChip>
+                        <a href={n.sourceUrl} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">Source</a>
+                      </>
+                    ) : (
+                      <span className="font-medium text-ink-2">Company policy, not a law</span>
                     )}
-                  </p>
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </More>}
+        {hasGap && (detailed || (t.status === 'open' && open.some((f) => f.needsJustification))) && (
+          <More title="How the gap is worked out">
+            <GapMaths t={t} />
+          </More>
+        )}
+        {(t.status !== 'open' || open.length > 0 || detailed) && <More title="History" open={t.status === 'approved'}>
+          <ol className="flex flex-col gap-3">
+            {[t.activity[0], { who: 'Upstream', text: `ran ${findings.length} checks`, at: '' }, ...t.activity.slice(1)].map((a, i, all) => {
+              const last = t.status === 'approved' && i === all.length - 1
+              return (
+                <li key={i} className={cn('flex items-center gap-3', a.who !== 'You' && 'text-ink-2', last && 'font-semibold')}>
+                  {last ? <TONE.ready.Icon size={16} className="-ml-1 shrink-0 text-brand" /> : <span className={cn('size-2 shrink-0 rounded-full', a.who === 'You' ? 'bg-brand' : 'bg-[#bec9c6]')} />}
+                  <span>
+                    {a.who} {a.text}
+                    {a.at && <span className="font-normal text-ink-2">, {a.at.replace('Today, ', '')}</span>}
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
+          {detailed && <p className="mt-3 text-[13px] text-ink-2">Reference {t.id}</p>}
+        </More>}
+      </MoreGroup>
+
+      {t.status === 'open' && open.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[13px] font-medium text-ink-2">Ask a question</span>
+            {[...(hasGap ? ['What is the most I can pay?'] : []), hasGap ? 'What happens if we do nothing?' : 'Why is this a problem?'].map((x) => (
+              <button key={x} type="button" onClick={() => ask(x)} className="rounded-full border border-line bg-white px-[15px] py-[7px] text-[13px] leading-[18px] font-medium hover:border-brand">{x}</button>
+            ))}
+          </div>
+          {q && (
+            <p aria-live="polite" className="rounded-xl border border-line bg-white p-4 text-[14px] leading-5">
+              <b className="font-semibold">{q.ask}</b>
+              <br />
+              {q.answer}
+            </p>
+          )}
+        </div>
+      )}
+
+      {t.status === 'approved' && (
+        <div className="flex flex-wrap items-center gap-6">
+          {next && <Primary onClick={() => openTicket(next.id)}>Next: {next.change.employee.name} <ArrowRight size={16} /></Primary>}
+          <TextLink className="text-ink-2" onClick={() => go('todo')}>Back to To do</TextLink>
+        </div>
+      )}
+      {sending && <SendBack t={t} findings={findings.filter((f) => open.includes(f))} onClose={() => setSending(false)} />}
+    </Shell>
+  )
+}
+
+const Round = ({ label, off, onClick, children }: { label: string; off: boolean; onClick: () => void; children: ReactNode }) => (
+  <button type="button" aria-label={label} disabled={off} onClick={onClick} className="grid size-8 place-items-center rounded-full border border-line bg-white text-ink hover:border-brand disabled:cursor-default disabled:opacity-40">
+    {children}
+  </button>
+)
+
+const gapNow = (t: Ticket, employees: Parameters<typeof payGap>[0]) => {
+  const g = payGap(employees.filter((x) => categoryKey(x) === categoryKey(t.change.employee))).gapPct
+  return g === null ? 'cannot be worked out' : `is now ${Math.abs(g).toFixed(1)}%`
+}
+
+function describeEdits(t: Ticket): string {
+  const { change: c, original: o } = t
+  const out: string[] = []
+  if (c.newAnnualPay !== o.newAnnualPay) out.push(`pay from ${money(o.newAnnualPay, c.employee.currency)} to ${money(c.newAnnualPay, c.employee.currency)}`)
+  if (c.effectiveDate !== o.effectiveDate) out.push(`the start from ${fmtDate(o.effectiveDate)} to ${fmtDate(c.effectiveDate)}`)
+  if (c.employee.contract !== o.employee.contract) out.push('the contract to a regular one')
+  if (c.employee.es?.paymentsPerYear !== o.employee.es?.paymentsPerYear) out.push('to 14 payments a year')
+  if (c.employee.in?.basic !== o.employee.in?.basic) out.push(`basic pay from ${money(o.employee.in!.basic, 'INR')} to ${money(c.employee.in!.basic, 'INR')}`)
+  return out.join(', and ')
+}
+
+function ChangeCard({ t }: { t: Ticket }) {
+  const { editChange } = useStore()
+  const { change } = t
+  const e = change.employee
+  const fmt = money(change.newAnnualPay, e.currency)
+  const [v, setV] = useState(fmt)
+  const [date, setDate] = useState(change.effectiveDate)
+  const raise = change.kind === 'raise'
+  const live = t.status === 'open'
+  const delta = raise && e.annualPay ? (change.newAnnualPay / e.annualPay - 1) * 100 : 0
+  const commit = () => {
+    const n = Math.round(Number(v.replace(/[^\d.]/g, '')))
+    if (n > 0 && n !== change.newAnnualPay) editChange(t.id, { ...change, newAnnualPay: n }, `changed pay to ${money(n, e.currency)} a year`)
+    else setV(fmt)
+  }
+  const pctTag = raise && <span className="text-[13px] font-medium text-brand">{delta >= 0 ? '+' : ''}{delta.toFixed(1)}%</span>
+  return (
+    <Card className="p-4 sm:p-6">
+      <h2 className="mb-4 font-semibold">The change</h2>
+      <div className={cn('grid gap-4', live ? 'items-end' : 'items-center', raise ? 'grid-cols-[auto_18px_1fr] sm:grid-cols-[auto_18px_1fr_18px_1fr]' : 'grid-cols-1 sm:grid-cols-[1fr_18px_1fr]')}>
+        {raise && (
+          <>
+            <div>
+              <p className="text-[13px] leading-[18px] font-medium text-ink-2">Now</p>
+              <p className={cn('mt-1', live && 'py-2')}>{money(e.annualPay, e.currency)}</p>
+            </div>
+            <ArrowRight size={17} className={cn('text-ink-2', live && 'mb-3')} />
+          </>
+        )}
+        <label className="block">
+          <span className={cn("mb-1 flex text-[13px] leading-[18px] font-medium text-ink-2", live ? "justify-between" : "gap-2")}>New {pctTag}</span>
+          {live ? (
+            <input
+              value={v}
+              inputMode="numeric"
+              aria-label="New yearly pay"
+              onChange={(ev) => setV(ev.target.value)}
+              onBlur={commit}
+              onKeyDown={(ev) => ev.key === 'Enter' && ev.currentTarget.blur()}
+              className={inputCls}
+            />
+          ) : (
+            <b className="block font-semibold">{fmt}</b>
+          )}
+        </label>
+        <ArrowRight size={17} className={cn('hidden text-ink-2 sm:block', live && 'mb-3')} />
+        <label className={cn('col-span-full grid grid-cols-[1fr_1.4fr] items-center sm:col-span-1 sm:block')}>
+          <span className="block sm:mb-1 text-[13px] leading-[18px] font-medium text-ink-2">Starts</span>
+          {live ? (
+            <DateField
+              value={date}
+              min="2026-06-07"
+              label="Start date"
+              onChange={setDate}
+              onBlur={() => {
+                if (date && date >= '2026-06-07' && date !== change.effectiveDate) editChange(t.id, { ...change, effectiveDate: date }, `moved the start to ${fmtDate(date)}`)
+                else setDate(change.effectiveDate)
+              }}
+            />
+          ) : (
+            <span className="block">{fmtDate(change.effectiveDate)}</span>
+          )}
+        </label>
+      </div>
+      {live && !describeEdits(t) && <p className="mt-4 text-[13px] leading-[18px] font-medium text-ink-2">Change a number and the checks run again.</p>}
+    </Card>
+  )
+}
+
+const BANNER: Record<Group, string> = {
+  fix: 'bg-stop-bg border-stop/20',
+  decide: 'bg-amber-bg border-amber/25',
+  ready: 'bg-brand-soft border-brand/20',
+  waiting: 'bg-chip border-line',
+  done: 'bg-brand-soft border-brand/20',
+}
+function Banner({ g, title, children, small }: { g: Group; title: string; children?: ReactNode; small?: boolean }) {
+  const { Icon, label, text } = TONE[g]
+  return (
+    <section className={cn('flex gap-4 rounded-xl border p-4 sm:p-6', small && 'items-start sm:items-center', BANNER[g])}>
+      <Icon size={22} className={cn('mt-0.5 hidden shrink-0 sm:block', text)} />
+      <div className="min-w-0 flex-1">
+        <p className={cn('flex items-center gap-1.5 text-[13px] leading-[18px] font-medium tracking-[0.3px] uppercase', text)}><Icon size={16} className="sm:hidden" /> {g === 'done' ? 'Approved' : label}</p>
+        <h2 className={cn('display mt-1', small ? 'text-[24px] leading-[30px]' : 'text-[26px] leading-[30px] sm:text-[32px] sm:leading-[38px]')}>{title}</h2>
+        {children}
+      </div>
     </section>
   )
 }
 
-function SevIcon({ s }: { s: Finding['severity'] }) {
-  if (s === 'warning') return <TriangleAlert size={20} className="shrink-0 text-amber-text" />
-  if (s === 'block') return <OctagonX size={20} className="shrink-0 text-red-700" />
-  if (s === 'info') return <Info size={20} className="shrink-0 text-ink-3" />
-  return <CircleCheck size={20} strokeWidth={1.75} className="shrink-0 text-ink-2" />
+function Problem({ f, t, compact, onPick, last, onSend, onAccept }: { f: Finding; t: Ticket; compact: boolean; onPick: (on: boolean) => void; last: boolean; onSend: () => void; onAccept: (title: string) => void }) {
+  const { employees, editChange, updateTicket } = useStore()
+  const { change } = t
+  const e = change.employee
+  const n = narrator.explain(f)
+  const fixes = useMemo(() => fixesFor(f, change, populationBefore(change, employees)), [f.ruleId, change, employees]) // eslint-disable-line react-hooks/exhaustive-deps
+  const block = f.severity === 'block'
+  const accept = !block && !f.needsJustification ? narrator.acceptOption(f.ruleId) : null
+  const owner = firstName(change.enteredBy)
+  const pay = money(change.newAnnualPay, e.currency)
+  const g: Group = block ? 'fix' : 'decide'
+  const fineToday = f.ruleId === 'DE_MIN_WAGE' && block && typeof f.facts.hourly === 'number' && change.effectiveDate > AS_OF && f.facts.hourly >= valueAt('DE_MIN_WAGE', AS_OF)
+  return (
+    <>
+      {compact ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber/25 bg-amber-bg px-4 py-3 sm:px-6">
+          <TONE.decide.Icon size={19} className="text-amber" /> <span className="text-[13px] font-medium text-amber">Decide</span> <b className="font-semibold">{n.title}</b>
+        </div>
+      ) : (
+        <Banner g={g} title={n.title}>
+          <p className="mt-2">{n.explanation}</p>
+          {f.ruleId === 'EU_PTD_ART10' && <GapBar f={f} />}
+          {f.ruleId === 'DE_MIN_WAGE' && typeof f.facts.hourly === 'number' && <TwoBars a={f.facts.hourly} b={Number(f.facts.min)} />}
+          {fineToday && (
+            <p className="mt-3 flex items-start gap-2 text-[14px] leading-5">
+              <Info size={16} className="mt-0.5 shrink-0" /> It would be fine today ({money(valueAt('DE_MIN_WAGE', AS_OF), 'EUR', 2)}). The rule changes before this raise starts.
+            </p>
+          )}
+        </Banner>
+      )}
+      <section className="flex flex-col gap-4">
+        <h2 className="text-[18px] leading-6 font-semibold">{block ? 'How do you want to fix it?' : 'What do you want to do?'}</h2>
+        <div className="flex flex-col gap-2">
+          {fixes.map((fix) => {
+            const o = narrator.option(fix)
+            return <Option key={fix.id} title={o.title} detail={compact && o.short ? o.short : o.detail} tag={block ? 'Quickest fix' : undefined} small={compact} onClick={() => { onPick(false); editChange(t.id, fix.change, o.log) }} />
+          })}
+          {f.needsJustification &&
+            (compact ? (
+              <div className="rounded-xl border-2 border-brand bg-white p-4 sm:p-6">
+                <button type="button" onClick={() => onPick(false)} className="flex w-full items-center gap-4 text-left">
+                  <Radio on />
+                  <span>
+                    <b className="block font-semibold">Keep {pay} and write a reason</b>
+                    <span className="block text-[14px] leading-5 text-ink-2">We save it as evidence. Takes about a minute.</span>
+                  </span>
+                </button>
+                <div className="mt-6 border-t border-line pt-6 sm:pl-7">
+                  <ReasonForm
+                    who={e.name}
+                    question={`Why is this ${change.kind === 'raise' ? 'raise' : 'offer'} fair?`}
+                    note={`Only write what you can prove. ${e.name.split(' ')[0]} may ask to see how pay is decided.`}
+                    onSave={(reason, note) => {
+                      onPick(false)
+                      updateTicket(t.id, {
+                        justification: { categoryKey: categoryKey(e), reason, note, date: AS_OF, by: 'You' },
+                        activity: [...t.activity, { who: 'You', text: 'wrote a reason', at: nowLabel() }],
+                      })
+                    }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <Option title={`Keep ${pay} and write a reason`} detail="We save it as evidence. Takes about a minute." onClick={() => onPick(true)} />
+            ))}
+          {accept && <Option title={accept.title} detail={accept.detail} onClick={() => onAccept(accept.title)} />}
+          {last && <Option title={owner === 'You' ? 'Set it aside for now' : `Send it back to ${owner}`} detail={owner === 'You' ? 'Keep a note of what needs to change.' : compact ? 'We write the message' : 'We write the message. You can edit it.'} small={compact} onClick={onSend} />}
+        </div>
+      </section>
+    </>
+  )
 }
 
-function GapCard({ finding }: { finding?: Finding }) {
-  if (!finding || finding.facts.insufficientData) {
-    return (
-      <div className="rounded-xl border border-line bg-white p-[17px]">
-        <h3 className="display text-[28px] leading-[34px]">Gap · not applicable</h3>
-        <p className="mt-1 text-[13px] text-ink-2">{finding ? 'Not enough men and women in this category to compute a gap.' : 'Art. 10 applies to EU entities only (DE, ES, NL).'}</p>
-      </div>
-    )
-  }
-  const [c, l] = String(finding.facts.category).split(':')
-  const before = Math.abs(Number(finding.facts.before ?? 0))
-  const after = Math.abs(Number(finding.facts.after))
-  const thr = Number(finding.facts.threshold)
-  const scale = Math.max(10, Math.ceil(Math.max(before, after) + 2))
-  const pos = (v: number) => `${Math.min(100, (v / scale) * 100)}%`
-  const widening = after > before
-  const country = { DE: 'Germany', ES: 'Spain', NL: 'Netherlands' }[c] ?? c
-  const womenAhead = Number(finding.facts.after) < 0
+const Radio = ({ on }: { on?: boolean }) => <span className={cn('size-[18px] shrink-0 rounded-full border bg-white', on ? 'border-[6px] border-brand' : 'border-[#bec9c6]')} />
+const Option = ({ title, detail, tag, small, onClick }: { title: string; detail: string; tag?: string; small?: boolean; onClick: () => void }) => (
+  <button type="button" onClick={onClick} className={cn('flex w-full items-center gap-4 rounded-xl border border-line bg-white px-4 text-left hover:border-brand sm:px-6', small ? 'py-[14px]' : 'py-5 sm:py-6')}>
+    <Radio />
+    <span className={cn('min-w-0 flex-1', small && 'flex flex-wrap items-baseline justify-between gap-x-4')}>
+      <span className="flex flex-wrap items-center gap-2.5 font-semibold">
+        {title}
+        {tag && <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[13px] leading-[18px] font-medium text-brand">{tag}</span>}
+      </span>
+      <span className="block text-[14px] leading-5 text-ink-2">{detail}</span>
+    </span>
+  </button>
+)
+
+function GapBar({ f }: { f: Finding }) {
+  const before = f.facts.before === null ? null : Math.abs(Number(f.facts.before))
+  const after = Math.abs(Number(f.facts.after))
+  const limit = Number(f.facts.threshold)
+  const max = Math.max(10, Math.ceil(after + 2))
+  const x = (n: number) => `${(n / max) * 100}%`
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-line bg-white p-[17px]">
-      <div className="flex items-center justify-between">
-        <h3 className="display text-[28px] leading-[34px]">
-          Gap · {l} {country}
-        </h3>
-        <span className="display text-[22px] leading-[28px]">
-          {before.toFixed(1)}% → {after.toFixed(1)}%
-        </span>
+    <div className="mt-4 rounded-lg border border-amber/20 bg-white px-4 pt-9 pb-4" role="img" aria-label={`Gap now ${before?.toFixed(1) ?? 'unknown'} percent, after ${after.toFixed(1)} percent, limit ${limit} percent`}>
+      <div className="relative h-2 rounded-full bg-track">
+        <div className="absolute inset-y-0 left-0 rounded-full bg-amber/30" style={{ width: x(after) }} />
+        <div className="absolute -top-2 h-6 border-l-2 border-dashed border-ink-2" style={{ left: x(limit) }} />
+        {before !== null && <div className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink-2 bg-white" style={{ left: x(before) }} />}
+        <div className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-amber" style={{ left: x(after) }} />
+        {before !== null && <span className="absolute -top-7 pr-2 text-[13px] leading-[18px] font-medium whitespace-nowrap text-ink-2" style={{ right: `calc(100% - ${x(before)})` }}>Now {before.toFixed(1)}%</span>}
+        <span className="absolute -top-7 pl-1 text-[13px] leading-[18px] font-semibold whitespace-nowrap text-amber" style={{ left: x(after) }}>After {after.toFixed(1)}%</span>
       </div>
-      <div className="pt-1 pb-6">
-        <div className="relative h-[3px] w-full rounded-full bg-track">
-          <div className="absolute inset-y-0 left-0 rounded-l-full bg-ink-3" style={{ width: pos(Math.min(before, after)) }} />
-          <div
-            className={cn('absolute inset-y-0 rounded-r-full', widening ? 'bg-amber' : 'bg-brand')}
-            style={{ left: pos(Math.min(before, after)), width: `calc(${pos(Math.max(before, after))} - ${pos(Math.min(before, after))})` }}
-          />
-          <div className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-ink-2" style={{ left: pos(before) }} />
-          <div className={cn('absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white', widening ? 'bg-amber' : 'bg-brand')} style={{ left: pos(after) }} />
-          <div className="absolute -top-2 h-6 border-l border-dashed border-ink-2" style={{ left: pos(thr) }} />
-        </div>
-        <div className="relative mt-2.5 h-4 font-mono text-[12px] leading-4 font-medium tracking-[0.1px]">
-          <span className="absolute -translate-x-1/2 text-ink-2" style={{ left: pos(before) }}>
-            {before.toFixed(1)}%
-          </span>
-          <span className={cn('absolute -translate-x-1/2', widening ? 'text-amber-text' : 'text-brand')} style={{ left: pos(after) }}>
-            {after.toFixed(1)}%
-          </span>
-          <span className="absolute top-3.5 -translate-x-1/2 font-sans whitespace-nowrap text-ink-2" style={{ left: pos(thr) }}>
-            {thr}% · Art.10 trigger
-          </span>
-        </div>
+      <div className="relative mt-3 flex justify-between text-[13px] leading-[18px] text-ink-2">
+        <span>0%</span>
+        <span className="absolute -translate-x-1/2 font-medium" style={{ left: x(limit) }}>{limit}% limit</span>
+        <span>{max}%</span>
       </div>
-      {womenAhead && <p className="-mt-2 text-[12px] text-ink-3">Women in this category are paid more on average. Art. 10 applies to a gap in either direction.</p>}
     </div>
   )
 }
 
-function TicketMenu({ current }: { current: Ticket }) {
-  const { tickets, open, employees, newTicket, go } = useStore()
-  const [isOpen, setOpen] = useState(false)
-  const [q, setQ] = useState('')
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const close = (ev: MouseEvent) => ref.current && !ref.current.contains(ev.target as Node) && setOpen(false)
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [])
-  const matches = q.trim().length > 1 ? employees.filter((e) => `${e.name} ${e.role} ${e.country} ${e.level}`.toLowerCase().includes(q.toLowerCase())).slice(0, 6) : []
-  const dot = (t: Ticket) => (t.status === 'approved' ? 'bg-brand' : t.status === 'sent_back' ? 'bg-ink-3' : 'bg-amber')
-  return (
-    <div ref={ref} className="relative flex items-center gap-3">
-      <button onClick={() => setOpen(!isOpen)} className="flex items-center gap-1.5 text-[13px] leading-[18px] font-medium text-ink-2 hover:text-ink">
-        <ArrowLeft size={20} strokeWidth={1.75} /> Pay changes
-      </button>
-      <span className="text-ink-3/60">/</span>
-      <button onClick={() => setOpen(!isOpen)}>
-        <MonoChip>{current.id}</MonoChip>
-      </button>
-      {isOpen && (
-        <div className="absolute top-10 left-0 z-30 w-[360px] rounded-xl border border-line bg-white p-2 shadow-[0px_20px_25px_-5px_rgba(0,0,0,0.1),0px_8px_10px_-6px_rgba(0,0,0,0.1)]">
-          <p className="px-2 pt-1 pb-1.5 text-[12px] font-medium text-ink-3">Pay changes</p>
-          {tickets.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => {
-                open(t.id)
-                setOpen(false)
-              }}
-              className={cn('flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[13px] hover:bg-subtle', t.id === current.id && 'bg-subtle')}
-            >
-              <span className="flex items-center gap-2">
-                <span className={cn('size-2 rounded-full', dot(t))} />
-                {t.change.employee.name}
-                <span className="text-ink-3">
-                  {t.change.employee.country} · {t.change.employee.level}
-                </span>
-              </span>
-              <span className="font-mono text-[11px] text-ink-3">{t.id}</span>
-            </button>
-          ))}
-          <div className="mt-2 border-t border-line pt-2">
-            <p className="px-2 pb-1.5 text-[12px] font-medium text-ink-3">New pay change</p>
-            <label className="flex items-center gap-2 rounded-lg border border-line bg-subtle px-2.5 py-1.5">
-              <Search size={13} className="text-ink-3" />
-              <input value={q} onChange={(ev) => setQ(ev.target.value)} placeholder="Search employee, role, DE L3…" className="w-full bg-transparent text-[13px] focus:outline-none" />
-            </label>
-            {matches.map((e) => (
-              <button
-                key={e.id}
-                onClick={() => {
-                  newTicket(e, Math.round((e.annualPay * 1.05) / 100) * 100)
-                  setQ('')
-                  setOpen(false)
-                }}
-                className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[13px] hover:bg-subtle"
-              >
-                <span>
-                  {e.name} <span className="text-ink-3">· {e.role}</span>
-                </span>
-                <span className="font-mono text-[11px] text-ink-3">
-                  {e.country} · {e.level}
-                </span>
-              </button>
-            ))}
-          </div>
-          <div className="mt-2 flex gap-1 border-t border-line pt-2 text-[12px]">
-            {(
-              [
-                ['radar', 'Rule-Change Radar'],
-                ['readiness', 'Pay-Gap Readiness'],
-                ['rules', 'Rule Packs'],
-              ] as const
-            ).map(([s, label]) => (
-              <button key={s} onClick={() => go(s)} className="rounded-md px-2 py-1 font-medium text-ink-2 hover:bg-subtle">
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+const TwoBars = ({ a, b }: { a: number; b: number }) => {
+  const max = Math.max(a, b) * 1.16
+  const row = (label: string, v: number, cls: string, text: string) => (
+    <div className="grid grid-cols-[72px_1fr_64px] items-center gap-4 text-[14px]">
+      <span className={text}>{label}</span>
+      <span className="h-2.5 rounded-full bg-track"><span className={cn('block h-full rounded-full', cls)} style={{ width: `${(v / max) * 100}%` }} /></span>
+      <b className={cn('text-right font-semibold', text)}>{money(v, 'EUR', 2)}</b>
     </div>
+  )
+  return (
+    <div className="mt-4 flex flex-col gap-3 rounded-lg border border-line bg-white p-4">
+      {row('This pay', a, 'bg-stop', 'text-stop')}
+      {row('Minimum', b, 'bg-brand', 'text-ink')}
+    </div>
+  )
+}
+
+function GapMaths({ t }: { t: Ticket }) {
+  const { employees } = useStore()
+  const { change } = t
+  const key = categoryKey(change.employee)
+  const pop = populationBefore(change, employees).filter((x) => categoryKey(x) === key)
+  const b = payGap(pop)
+  const a = payGap(withChange(pop, change.employee, change.newAnnualPay))
+  const hidden = Math.min(b.nM, b.nF, a.nM, a.nF) < 3
+  return (
+    <div className="flex flex-col gap-3">
+      <p>We compare average hourly pay for men and women in {groupName(key)}. Gap = (men's average − women's average) ÷ men's average.</p>
+      {hidden ? (
+        <p className="text-ink-2">The averages are hidden, because one of the groups has fewer than 3 people.</p>
+      ) : (
+        <table className="w-full text-left">
+          <thead className="text-[13px] text-ink-2"><tr><th className="py-1 font-medium" /><th className="font-medium">Before</th><th className="font-medium">After</th></tr></thead>
+          <tbody>
+            <tr><td className="py-1">Men ({a.nM})</td><td>{money(b.meanM, 'EUR', 2)}</td><td>{money(a.meanM, 'EUR', 2)}</td></tr>
+            <tr><td className="py-1">Women ({a.nF})</td><td>{money(b.meanF, 'EUR', 2)}</td><td>{money(a.meanF, 'EUR', 2)}</td></tr>
+            <tr className="font-semibold"><td className="py-1">Gap</td><td>{Math.abs(b.gapPct ?? 0).toFixed(1)}%</td><td>{Math.abs(a.gapPct ?? 0).toFixed(1)}%</td></tr>
+          </tbody>
+        </table>
+      )}
+      <p className="text-ink-2">Hourly pay is yearly pay divided by hours, so part-time work does not count as a gap. A gap counts whichever side is paid more.</p>
+    </div>
+  )
+}
+
+function SendBack({ t, findings, onClose }: { t: Ticket; findings: Finding[]; onClose: () => void }) {
+  const { sendBack } = useStore()
+  const name = ownerName(t.change.enteredBy)
+  const [msg, setMsg] = useState(() => narrator.sendBackMessage(findings, t.change.employee, name))
+  return (
+    <Modal title={name === 'You' ? 'Set it aside' : `Send back to ${name}`} onClose={onClose}>
+      <textarea value={msg} onChange={(ev) => setMsg(ev.target.value)} rows={11} aria-label="Message" className={inputCls} />
+      <p className="mt-2 text-[13px] leading-[18px] font-medium text-ink-2">It never shows what a colleague earns. Demo: no email is sent.</p>
+      <div className="mt-5 flex justify-end gap-4">
+        <Outline onClick={onClose}>Cancel</Outline>
+        <Primary disabled={!msg.trim()} onClick={() => { sendBack(t, msg.trim()); onClose() }}>{name === 'You' ? 'Set aside' : 'Send back'}</Primary>
+      </div>
+    </Modal>
   )
 }

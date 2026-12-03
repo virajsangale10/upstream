@@ -131,3 +131,14 @@ export function inWagesImpact(emps: Employee[], date: string) {
 }
 
 export { categoryKey }
+
+/** Yearly cost of raising the lower-paid group's average until the gap is just under 5% (4.9%). Null if there is no gap to close. */
+export function costToClose(cat: Employee[], target = 4.9): { cost: number; people: number; group: 'F' | 'M' } | null {
+  const g = payGap(cat)
+  if (g.gapPct === null || Math.abs(g.gapPct) <= target) return null
+  const group = g.gapPct > 0 ? 'F' : 'M'
+  const goal = group === 'F' ? g.meanM * (1 - target / 100) : g.meanF / (1 + target / 100)
+  const lower = cat.filter((e) => e.gender === group)
+  const perHour = goal - (group === 'F' ? g.meanF : g.meanM)
+  return { cost: lower.reduce((s, e) => s + perHour * e.weeklyHours * 52, 0), people: lower.length, group }
+}

@@ -1,6 +1,9 @@
 // The Narrator turns structured findings into plain English. Today: templates. Later: an LLM behind the same
-// interface. The engine decides; the Narrator only explains. It never changes severity or pay.
+// interface. The engine decides; the Narrator only explains. It never changes severity or pay, and it never
+// invents facts: the evidence behind a reason is always typed by a person.
 import type { Employee, Finding, Justification, PayChange } from '../domain/types'
+import type { Fix } from '../engine/resolve'
+import { COUNTRY_NAME, levelName } from '../lib'
 import { ruleById } from '../rules/packs'
 
 export interface Narration {
@@ -8,26 +11,31 @@ export interface Narration {
   explanation: string
   fix: string
   citation: string
-  /** Short chip label, e.g. "2023/970 Art.10". */
-  short: string
   sourceUrl: string
 }
 
-/** Rich text: plain runs plus emphasised figures (rendered in the display serif). */
-export type Segment = { t: string; em?: boolean; accent?: boolean }
+export interface Verdict {
+  tone: 'stop' | 'warn' | 'ok'
+  title: string
+  text: string
+}
 
 export interface AssistantContext {
   change: PayChange
   findings: Finding[]
-  cap: number | null // highest pay keeping the gap < 5%, when the trigger fires
-  capGap: number | null
+  open: Finding[]
+  gapFix: Fix | null
 }
 
 export interface Narrator {
-  explain(f: Finding, e: Employee): Narration
+  explain(f: Finding): Narration
+  verdict(open: Finding[], change: PayChange): Verdict
+  option(fix: Fix): { title: string; detail: string; short?: string; log: string }
+  acceptOption(ruleId: string): { title: string; detail: string }
   sendBackMessage(findings: Finding[], e: Employee, owner: string): string
-  assistantSummary(ctx: AssistantContext): { lead: Segment[]; note: string }
-  draftJustification(e: Employee, reason: Justification['reason']): string
+  /** Asks for the fact behind a reason. */
+  reasonPrompt(reason: Justification['reason']): { question: string; example: string }
+  composeReason(who: string, reason: Justification['reason'], fact: string): string
   answer(question: string, ctx: AssistantContext): string
   radarSummary(r: RadarFacts): string[]
 }
@@ -37,164 +45,181 @@ export type RadarFacts =
   | { kind: 'eu_reports'; inScope: number; total: number; firstReport: string; overUnjustified: number }
   | { kind: 'in_codes'; affected: number; total: number }
 
-const NUM_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty']
-const num = (n: number) => NUM_WORDS[n] ?? String(n)
-
 export const eur = (n: number) => `€${n.toLocaleString('en-GB', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`
+const cur = (n: number, c: 'EUR' | 'INR') => (c === 'INR' ? inr(n) : eur(n))
 const pct = (n: unknown) => (typeof n === 'number' ? `${Math.abs(n).toFixed(1)}%` : 'n/a')
 const fmtDate = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-
-type T = (f: Finding, e: Employee) => Omit<Narration, 'citation' | 'sourceUrl' | 'short'>
-
-const SHORT: Record<string, string> = {
-  EU_PTD_ART10: '2023/970 Art.10', DE_MIN_WAGE: 'MiLoG', DE_MIN_WAGE_NEXT: 'upcoming', DE_MINIJOB_LIMIT: 'SGB IV §8',
-  ES_EXTRA_PAYMENTS: 'ET Art.31', ES_PRORRATEO: 'ET Art.31', IN_WAGES_50: 'Code on Wages', IN_PF_CEILING: 'rules pending', INT_RAISE_BAND: 'internal',
+const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
+export const groupName = (key: string) => {
+  const [c, l] = key.split(':')
+  return `${levelName(l)} jobs in ${c === 'NL' ? 'the ' : ''}${COUNTRY_NAME[c as keyof typeof COUNTRY_NAME] ?? c}`
 }
 
-const who = (before: unknown) => (typeof before === 'number' && before < 0 ? ' (women paid more)' : '')
-
-const TEMPLATES: Record<string, T> = {
+const TEMPLATES: Record<string, (f: Finding) => Omit<Narration, 'citation' | 'sourceUrl'>> = {
   EU_PTD_ART10: (f) => {
     const { category, before, after, threshold, nM, nF } = f.facts
-    const [c, l] = String(category).split(':')
-    if (f.facts.insufficientData) return { title: `Pay gap: ${l} ${c}`, explanation: `Not enough data to compute a gap in ${l} (${nM} men, ${nF} women).`, fix: '' }
-    if (f.severity === 'warning')
+    const g = groupName(String(category))
+    if (f.facts.insufficientData) return { title: 'Pay gap: not enough people to compare', explanation: `${g[0].toUpperCase() + g.slice(1)}: ${nM} men and ${nF} women. You need at least one of each.`, fix: '' }
+    if (f.severity === 'warning') {
+      const ahead = Number(after) < 0 ? 'women earn more than men' : 'men earn more than women'
       return {
-        title: `Gender pay gap in ${l} crosses ${threshold}%`,
-        explanation: `This change widens the gender pay gap in ${l} ${c} from ${pct(before)} to ${pct(after)}${who(after)}, at or above the ${threshold}% joint-assessment threshold.`,
-        fix: 'Record an objective, gender-neutral justification, or adjust the amount so the gap stays under 5%.',
+        title: `This pushes the pay gap to ${pct(after)}`,
+        explanation: `In ${g}, ${ahead} on average. This change moves the gap ${before === null ? '' : `from ${pct(before)} `}to ${pct(after)}. At ${threshold}% or more, EU law expects a fair reason that has nothing to do with gender.`,
+        fix: `Write down a fair reason, or change the amount so the gap stays under ${threshold}%.`,
       }
-    if (f.facts.alreadyAbove)
-      return { title: `Gap in ${l} already above ${threshold}%`, explanation: `Gap in ${l} is ${pct(after)} (was ${pct(before)}). This change does not widen it.`, fix: 'The category needs a justification or remedy within 6 months (see Pay-Gap Readiness).' }
-    return { title: `Pay gap in ${l} stays under ${threshold}%`, explanation: `Gap in ${l} moves from ${pct(before)} to ${pct(after)}${who(after)}.`, fix: '' }
+    }
+    if (f.facts.alreadyAbove) return { title: `Pay gap is ${pct(after)}, but this does not make it worse`, explanation: `The gap in ${g} was already ${pct(before)}. This change does not widen it, so it can go ahead. The gap itself still needs a reason (see Pay gaps).`, fix: '' }
+    return { title: `Pay gap stays under ${threshold}%`, explanation: `In ${g}, the gap goes from ${pct(before)} to ${pct(after)}.`, fix: '' }
   },
   DE_MIN_WAGE: (f) => {
     const { hourly, min, date, missingHours, shortfallAnnual } = f.facts
-    if (missingHours) return { title: 'Minimum wage: hours missing', explanation: 'Contracted hours are missing, so the hourly rate cannot be checked.', fix: 'Add weekly contracted hours.' }
+    if (missingHours) return { title: 'Weekly hours are missing', explanation: 'Without hours we cannot work out the hourly pay.', fix: 'Add the weekly hours.' }
     return f.severity === 'block'
-      ? { title: `Below minimum wage ${eur(Number(min))}/h`, explanation: `Hourly rate ${eur(Number(hourly))} is below the ${eur(Number(min))}/h minimum in force on ${fmtDate(String(date))}.`, fix: `Raise annual pay by at least ${eur(Number(shortfallAnnual))}, or correct the contracted hours.` }
-      : { title: `Minimum wage ${eur(Number(min))}/h`, explanation: `Passes on ${fmtDate(String(date))}. Hourly rate ${eur(Number(hourly))}.`, fix: '' }
+      ? { title: 'This is below the legal minimum wage', explanation: `It works out to ${eur(Number(hourly))} an hour. On ${fmtDate(String(date))} the minimum in Germany is ${eur(Number(min))} an hour.`, fix: `Add at least ${eur(Number(shortfallAnnual))} a year, or correct the weekly hours.` }
+      : { title: 'Above the minimum wage', explanation: `${eur(Number(hourly))} an hour. The minimum on ${fmtDate(String(date))} is ${eur(Number(min))}.`, fix: '' }
   },
   DE_MIN_WAGE_NEXT: (f) => {
     const { hourly, next, effectiveFrom, requiredAnnual } = f.facts
+    const d = fmtDate(String(effectiveFrom))
     return f.severity === 'warning'
-      ? { title: `Below ${fmtDate(String(effectiveFrom))} rate ${eur(Number(next))}/h`, explanation: `Minimum wage rises to ${eur(Number(next))}/h on ${fmtDate(String(effectiveFrom))}. At ${eur(Number(hourly))}/h this employee will fall below it.`, fix: `Plan a raise to at least ${eur(Number(requiredAnnual))}/year from ${fmtDate(String(effectiveFrom))}.` }
-      : { title: `Rate on ${fmtDate(String(effectiveFrom))} ${eur(Number(next))}/h`, explanation: `Passes. No impact for this employee.`, fix: '' }
+      ? { title: `Fine today, but too low from ${d}`, explanation: `The minimum wage rises to ${eur(Number(next))} an hour on ${d}. This pay is ${eur(Number(hourly))} an hour.`, fix: `Pay at least ${eur(Number(requiredAnnual))} a year from that date.` }
+      : { title: `Still above the minimum wage after ${d}`, explanation: `The minimum rises to ${eur(Number(next))} an hour. This pay is already above it.`, fix: '' }
   },
   DE_MINIJOB_LIMIT: (f) =>
     f.severity === 'warning'
-      ? { title: `Minijob above ${eur(Number(f.facts.limit))}/month`, explanation: `Monthly pay ${eur(Number(f.facts.monthly))} is above the ${eur(Number(f.facts.limit))} minijob limit. The job would be reclassified as regular employment with full social contributions.`, fix: 'Reduce pay or hours to stay within the limit, or move the employee to a standard contract.' }
-      : { title: `Minijob limit ${eur(Number(f.facts.limit))}/month`, explanation: `Passes. Monthly pay ${eur(Number(f.facts.monthly))}.`, fix: '' },
+      ? { title: 'Too much pay for a minijob', explanation: `A German minijob can pay up to ${eur(Number(f.facts.limit))} a month. This is ${eur(Number(f.facts.monthly))}. Above the limit it counts as a regular job, with full social contributions.`, fix: 'Move to a regular contract, or cut the pay or hours.' }
+      : { title: 'Within the minijob limit', explanation: `${eur(Number(f.facts.monthly))} a month. The limit is ${eur(Number(f.facts.limit))}.`, fix: '' },
   ES_EXTRA_PAYMENTS: (f) =>
     f.severity === 'block'
-      ? { title: '12 payments, no extra payments', explanation: `Set up with ${f.facts.payments} payments and no extras. Art. 31 gives two extra payments a year.`, fix: 'Switch to 14 payments, or 12 prorated payments if the collective agreement allows prorrateo.' }
-      : { title: 'Two extra payments (14 payments)', explanation: 'Passes. 12 monthly payments + 2 extras.', fix: '' },
+      ? { title: 'Two extra payments are missing', explanation: `This person is set up for ${f.facts.payments} payments a year. Spanish law gives two more, one of them at Christmas.`, fix: 'Switch to 14 payments a year.' }
+      : { title: 'Gets both extra payments', explanation: '12 monthly payments plus 2 extra ones.', fix: '' },
   ES_PRORRATEO: (f) =>
     f.severity === 'block'
-      ? { title: 'Prorrateo not allowed by agreement', explanation: `Extras are spread over 12 months, but "${f.facts.agreement}" does not allow it. This cannot be a unilateral company decision.`, fix: 'Switch to 14 payments (extras paid separately).' }
-      : { title: 'Prorrateo allowed by agreement', explanation: `Extras spread over 12 months, allowed by "${f.facts.agreement}".`, fix: '' },
+      ? { title: 'Extra payments cannot be spread out here', explanation: `The two extra payments are spread over 12 months. The collective agreement ("${f.facts.agreement}") does not allow that, and the company cannot decide it alone.`, fix: 'Switch to 14 separate payments.' }
+      : { title: 'Spreading the extra payments is allowed', explanation: `The collective agreement ("${f.facts.agreement}") allows it.`, fix: '' },
   IN_WAGES_50: (f) => {
     const { wagesPct, threshold, currentBase, statutoryBase } = f.facts
     return f.severity === 'warning'
-      ? { title: `Basic + DA below ${threshold}% of CTC`, explanation: `Basic + DA + retaining allowance is ${pct(wagesPct)} of CTC. For gratuity, overtime and notice, the statutory wage base is recalculated from ${inr(Number(currentBase))} to ${inr(Number(statutoryBase))}/year.`, fix: 'Restructure so basic + DA ≥ 50% of CTC, or budget for the higher statutory base. Restructuring is disputed; check with counsel.' }
-      : { title: `Wages ≥ ${threshold}% of CTC`, explanation: `Passes. Basic + DA is ${pct(wagesPct)} of CTC.`, fix: '' }
+      ? {
+          title: 'Basic pay is under half of total pay',
+          explanation: `Basic pay is ${pct(wagesPct)} of the total. India counts at least ${threshold}% for things like end-of-service pay and overtime. Those would be worked out on ${inr(Number(statutoryBase))} a year instead of ${inr(Number(currentBase))}.`,
+          fix: 'Raise basic pay to half of the total, or plan for the higher cost. Experts disagree on whether you must change it, so ask a lawyer.',
+        }
+      : { title: 'Basic pay is at least half of total pay', explanation: `Basic pay is ${pct(wagesPct)} of the total.`, fix: '' }
   },
   IN_PF_CEILING: (f) => ({
-    title: 'PF impact (rules pending)',
-    explanation: `On the wider wage base, employer PF goes from ${inr(Number(f.facts.pfBefore))} to ${inr(Number(f.facts.pfAfter))}/month (12%, ${inr(Number(f.facts.ceiling))} ceiling). Ceiling change not confirmed.`,
-    fix: 'No action yet. Re-check when the implementing rules are notified.',
+    title: 'Pension fund cost may change',
+    explanation: `The employer's pension fund cost would go from ${inr(Number(f.facts.pfBefore))} to ${inr(Number(f.facts.pfAfter))} a month (12%, on at most ${inr(Number(f.facts.ceiling))}). The detailed rules are not final.`,
+    fix: '',
   }),
   INT_RAISE_BAND: (f) =>
     f.severity === 'warning'
-      ? { title: `Raise above ${f.facts.band}% band`, explanation: `This raise is ${pct(f.facts.pct)}, above the ${f.facts.band}% band in Northwind pay policy.`, fix: 'Get a second approval from Total Rewards, or reduce the raise.' }
-      : { title: `Raise within ${f.facts.band}% band`, explanation: `Raise is ${pct(f.facts.pct)}.`, fix: '' },
+      ? { title: `A ${pct(f.facts.pct)} raise needs a second approval`, explanation: `Northwind's own policy (not a law) asks for a second approval above ${f.facts.band}%.`, fix: 'Get a second approval, or lower the raise.' }
+      : { title: 'Raise is within company policy', explanation: `${pct(f.facts.pct)}. The limit is ${f.facts.band}%.`, fix: '' },
 }
 
 export class TemplateNarrator implements Narrator {
-  explain(f: Finding, e: Employee): Narration {
-    const short = SHORT[f.ruleId] ?? f.ruleId
-    if (f.ruleId.startsWith('INT_')) return { ...TEMPLATES[f.ruleId](f, e), citation: 'Northwind pay policy (internal, not law)', short, sourceUrl: '' }
+  explain(f: Finding): Narration {
+    if (f.ruleId.startsWith('INT_')) return { ...TEMPLATES[f.ruleId](f), citation: 'Northwind pay policy (not a law)', sourceUrl: '' }
     const rule = ruleById(f.ruleId === 'DE_MIN_WAGE_NEXT' ? 'DE_MIN_WAGE' : f.ruleId)
-    const t = TEMPLATES[f.ruleId]
-    const base = t ? t(f, e) : { title: rule.name, explanation: JSON.stringify(f.facts), fix: '' }
-    return { ...base, citation: rule.law, short, sourceUrl: rule.sourceUrl }
+    const base = TEMPLATES[f.ruleId]?.(f) ?? { title: rule.name, explanation: JSON.stringify(f.facts), fix: '' }
+    return { ...base, citation: rule.law, sourceUrl: rule.sourceUrl }
+  }
+
+  verdict(open: Finding[], change: PayChange): Verdict {
+    const n = open.length
+    if (!n) return { tone: 'ok', title: 'Good to go', text: `Nothing is stopping this ${change.kind === 'raise' ? 'pay change' : 'offer'}. You can approve it.` }
+    const title = n > 1 ? `${n} things to sort out` : this.explain(open[0]).title
+    if (open.some((f) => f.severity === 'block')) return { tone: 'stop', title, text: 'It cannot be approved until you fix this. Pick a fix below, or send it back.' }
+    return { tone: 'warn', title, text: `You can still approve it. First pick an option${n > 1 ? ' for each one' : ''} below.` }
+  }
+
+  option(fix: Fix) {
+    const { change, ruleId } = fix
+    const amount = cur(change.newAnnualPay, change.employee.currency)
+    switch (fix.id) {
+      case 'set_pay':
+        return {
+          title: `Change pay to ${amount} a year`,
+          detail:
+            ruleId === 'EU_PTD_ART10'
+              ? `The gap becomes ${pct(fix.gapAfter)}. No written reason needed.`
+              : ruleId === 'INT_RAISE_BAND'
+                ? 'The most you can give without a second approval.'
+                : 'The lowest amount that meets the minimum wage.',
+          short: ruleId === 'EU_PTD_ART10' ? `Gap becomes ${pct(fix.gapAfter)}` : undefined,
+          log: `changed pay to ${amount}`,
+        }
+      case 'regular_contract':
+        return { title: 'Move to a regular contract', detail: 'Same pay. Full social contributions apply.', log: 'moved the job to a regular contract' }
+      case 'fourteen_payments':
+        return { title: 'Switch to 14 payments a year', detail: 'Same yearly total, paid in 12 monthly parts plus 2 extra ones.', log: 'switched to 14 payments a year' }
+      case 'raise_basic':
+        return { title: `Raise basic pay to ${cur(change.employee.in?.basic ?? 0, change.employee.currency)} a year`, detail: 'Total pay stays the same. Take-home pay can change, so tell the employee.', log: 'raised basic pay to half of total pay' }
+    }
+  }
+
+  acceptOption(ruleId: string) {
+    if (ruleId === 'INT_RAISE_BAND') return { title: 'I have a second approval', detail: 'Pick this only if Total Rewards has agreed to the raise.' }
+    if (ruleId === 'DE_MIN_WAGE_NEXT') return { title: 'Go ahead now, raise it again later', detail: 'We note that pay must go up again before that date.' }
+    if (ruleId === 'DE_MINIJOB_LIMIT') return { title: 'Go ahead as it is', detail: 'We note that payroll must treat it as a regular job.' }
+    return { title: 'Go ahead as it is', detail: 'We note that you saw this and accept the higher cost.' }
   }
 
   sendBackMessage(findings: Finding[], e: Employee, owner: string): string {
-    const firstName = owner.split(' ')[0]
     const lines = findings
       .filter((f) => f.severity === 'block' || f.severity === 'warning')
       .map((f) => {
-        const n = this.explain(f, e)
-        return `• ${n.title}: ${n.explanation}\n  Fix: ${n.fix} (${n.citation})`
+        const n = this.explain(f)
+        return `${n.title}. ${n.explanation}\n\nHow to fix it: ${n.fix[0].toLowerCase()}${n.fix.slice(1)}`
       })
-    return `Hi ${firstName},\n\nThe pay change you entered for ${e.name} (${e.role}, ${e.level}) needs a fix before it can go to payroll:\n\n${lines.join('\n\n')}\n\nUpdate the change in Upstream and the checks will re-run.\n\nThanks,\nPayroll team`
+    const body = lines.length ? `can't go to payroll yet:\n${lines.join('\n\n')}` : 'needs another look before it goes to payroll.'
+    return `Hi ${owner.split(' ')[0]},\n\nThe pay change you entered for ${e.name} ${body}\n\nThanks,\nPayroll`
   }
 
-  assistantSummary({ change, findings, cap, capGap }: AssistantContext) {
-    const e = change.employee
-    const blocks = findings.filter((f) => f.severity === 'block')
-    if (blocks.length) {
-      const n = this.explain(blocks[0], e)
-      return { lead: [{ t: 'This change is ' }, { t: 'blocked', em: true, accent: true }, { t: `: ${n.explanation}` }], note: `Fix: ${n.fix}` }
-    }
-    const gap = findings.find((f) => f.ruleId === 'EU_PTD_ART10')
-    if (gap?.severity === 'warning' && cap !== null) {
-      const [, l] = String(gap.facts.category).split(':')
-      return {
-        lead: [{ t: 'Capping the raise at ' }, { t: eur(cap), em: true }, { t: ` keeps the ${l} gap at ` }, { t: pct(capGap), em: true, accent: true }, { t: `, below the ${gap.facts.threshold}% Art. 10 joint-assessment threshold.` }],
-        note: `If you proceed at ${eur(change.newAnnualPay)}, store an objective, gender-neutral justification for Art. 7 audit readiness.`,
-      }
-    }
-    const warn = findings.find((f) => f.severity === 'warning')
-    if (warn) {
-      const n = this.explain(warn, e)
-      return { lead: [{ t: n.explanation }], note: n.fix }
-    }
-    return { lead: [{ t: 'All checks pass. ' }, { t: 'Ready to approve', em: true, accent: true }, { t: '.' }], note: 'No justification needed. The approval is logged with the checks that ran.' }
+  reasonPrompt(reason: Justification['reason']) {
+    return {
+      performance: { question: 'What rating or result, and for which period?', example: 'For example: rated "exceeds" in the 2026 review' },
+      market: { question: 'Which market data did you use?', example: 'For example: 2026 salary survey, Berlin, senior engineers' },
+      scope: { question: 'What extra responsibility is there?', example: 'For example: now leads the platform team of 5' },
+      tenure: { question: 'How many years, and which pay step applies?', example: 'For example: 6 years, pay step 3' },
+    }[reason]
   }
 
-  draftJustification(e: Employee, reason: Justification['reason']): string {
-    const first = e.name.split(' ')[0]
-    const d: Record<Justification['reason'], string> = {
-      performance: `Adjustment reflects ${e.name}'s 2026 Exceeds Expectations rating, assessed with the same gender-neutral performance framework used for all ${e.level} roles.`,
-      market: `Adjustment aligns ${first}'s pay with the market median for ${e.role} (${e.level}) in ${e.city}, using the benchmark applied to all ${e.level} roles.`,
-      scope: `Adjustment reflects expanded scope: ${first} now owns platform architecture across core ${e.city} engineering teams, documented in the role profile.`,
-      tenure: `Adjustment applies the tenure step in Northwind pay policy, applied equally to all ${e.level} employees.`,
-    }
-    return d[reason]
+  composeReason(who: string, reason: Justification['reason'], fact: string): string {
+    const lead = { performance: 'performance', market: 'market pay', scope: 'the size of the job', tenure: 'time in the job' }[reason]
+    return `Pay for ${who} is based on ${lead}: ${fact.trim().replace(/[.\s]+$/, '')}. The same test applies to everyone in this group, whatever their gender.`
   }
 
-  answer(question: string, ctx: AssistantContext): string {
+  answer(question: string, { change, findings, open, gapFix }: AssistantContext): string {
     const q = question.toLowerCase()
-    const gap = ctx.findings.find((f) => f.ruleId === 'EU_PTD_ART10')
-    if (/under|below|keep|cap|max/.test(q) && ctx.cap !== null) return `Up to ${eur(ctx.cap)}/year keeps the gap at ${pct(ctx.capGap)}, under ${gap?.facts.threshold ?? 5}%.`
-    if (/why|explain|what/.test(q)) {
-      const top = ctx.findings.find((f) => f.severity === 'block' || f.severity === 'warning')
-      return top ? this.explain(top, ctx.change.employee).explanation : 'Nothing is open: every check passed.'
+    const gap = findings.find((f) => f.ruleId === 'EU_PTD_ART10')
+    if (/most|max|highest|under|below|keep|cap/.test(q)) {
+      if (gapFix) return `${cur(gapFix.change.newAnnualPay, change.employee.currency)} a year keeps the gap at ${pct(gapFix.gapAfter)}.`
+      if (gap?.needsJustification) return 'No smaller raise keeps the gap under 5%. You would need a written reason.'
+      return gap && !gap.facts.insufficientData ? `The gap is ${pct(gap.facts.after)} with this change, so the rule is not holding it back.` : 'The pay-gap rule does not apply here.'
     }
-    return 'I can explain a finding or work out the highest amount that keeps the pay gap under 5%. (Template answers for now; an LLM narrator plugs in behind the same interface.)'
+    if (/nothing|ignore|skip|happen/.test(q)) return 'If a gap of 5% or more has no fair reason and is not fixed within 6 months, the company must run a formal pay review with worker representatives.'
+    if (/who|see|private/.test(q)) return 'The message we send back shows only the group gap. It never shows what a colleague earns.'
+    if (/why|explain|what|problem/.test(q)) return open.length ? open.map((f) => this.explain(f).explanation).join(' ') : 'Nothing is open. Every check passed or has been settled.'
+    return 'I can explain the problem, or work out the most you can pay while keeping the gap under 5%. (These are set answers for now, not live AI.)'
   }
 
   radarSummary(r: RadarFacts): string[] {
     if (r.kind === 'de_min_wage')
       return [
-        `Germany's statutory minimum wage rises from ${eur(r.from)}/h to ${eur(r.to)}/h on ${fmtDate(r.effective)}. ${num(r.affected)} employees currently below the new floor need base-pay adjustments before the January payroll run.`,
-        ...(r.minijobsOver
-          ? [`${num(r.minijobsOver)} minijob contract${r.minijobsOver > 1 ? 's' : ''} would cross the ${eur(r.limit)} monthly earnings limit at ${eur(r.to)}/h. Either reduce weekly hours or move them to a regular contract. (The limit is tied to the minimum wage; its 2027 value is not in this rule pack yet.)`]
-          : []),
+        `On ${fmtDate(r.effective)} the minimum wage goes from ${eur(r.from)} to ${eur(r.to)} an hour. ${people(r.affected)} would be paid less than that, so their pay must go up before the January payroll.`,
+        ...(r.minijobsOver ? [`${people(r.minijobsOver)} with a minijob would go over the ${eur(r.limit)} monthly limit. They need fewer hours or a regular contract. (The limit follows the minimum wage, and its 2027 value is not in our rule book yet.)`] : []),
       ]
     if (r.kind === 'eu_reports')
       return [
-        `Under Art. 9, employers with 150+ workers publish their first gender pay-gap report by ${fmtDate(r.firstReport)} (250+: annually; 150–249: every 3 years). ${num(r.inScope)} of ${r.total} Northwind EU entities ${r.inScope === 1 ? 'is' : 'are'} in scope for 2027.`,
-        r.overUnjustified
-          ? `${num(r.overUnjustified)} job-level categor${r.overUnjustified === 1 ? 'y has' : 'ies have'} a gap of 5% or more with no recorded justification. Unjustified gaps not remedied within 6 months trigger a joint pay assessment (Art. 10).`
-          : 'Every category at or above 5% has a recorded justification.',
+        `Companies with 150 or more workers must publish their first pay-gap report by ${fmtDate(r.firstReport)}. Of our ${r.total} EU offices, ${r.inScope} must do this in 2027.`,
+        r.overUnjustified ? `${r.overUnjustified} job group${r.overUnjustified === 1 ? ' has' : 's have'} a gap of 5% or more and no written reason.` : 'Every gap of 5% or more has a written reason.',
       ]
     return [
-      `India's labour codes were notified on 21 Nov 2025, but the detailed implementing rules are still pending. Under the Code on Wages, basic + DA + retaining allowance count as at least 50% of remuneration for statutory calculations.`,
-      `${num(r.affected)} of ${r.total} India employees have basic + DA below 50% of CTC, so their gratuity and notice base would be recalculated upward. The ₹15,000 PF ceiling has no confirmed change.`,
+      'India brought in its new labour codes on 21 Nov 2025, but the detailed rules are not final. Basic pay counts as at least half of total pay for things like end-of-service pay.',
+      `${r.affected} of ${r.total} people in India have basic pay below half, so their end-of-service pay would cost more.`,
     ]
   }
 }

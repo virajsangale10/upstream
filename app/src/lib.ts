@@ -12,3 +12,6 @@ export const fmtDate = (iso: string) =>
   new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
 export const COUNTRY_NAME = { DE: 'Germany', ES: 'Spain', NL: 'Netherlands', IN: 'India', EU: 'European Union' } as const
+
+/** "L4" → "level 4" */
+export const levelName = (l: string) => l.replace(/^L/, 'level ')

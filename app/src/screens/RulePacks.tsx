@@ -62,8 +62,8 @@ export default function RulePacks() {
           ))}
         </div>
       </section>
-      {groups.map(({ j, rules }) => (
-        <section key={j} className="flex flex-col gap-2 sm:mt-2">
+      {groups.map(({ j, rules }, i) => (
+        <section key={j} data-tour={i === 0 ? 'rules' : undefined} className="flex flex-col gap-2 sm:mt-2">
           <h2 className="text-[18px] leading-6 font-semibold">{name(j)}</h2>
           <MoreGroup>
             {rules.length ? rules.map((r) => <Row key={r.id} r={r} open={r.id === 'DE_MIN_WAGE'} />) : <p className="px-6 py-4 text-[14px] text-ink-2">No rules of its own here yet. EU rules apply.</p>}

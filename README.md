@@ -24,8 +24,6 @@ Evidence (desk research, used instead of user interviews; see [docs](docs/LAWS_A
 
 ![Upstream demo](docs/demo.gif)
 
-*(GIF to be recorded once the screens are built.)*
-
 Screens (v3, from the Figma section "UPSTREAM UI - V2"):
 1. **To do** (home): every pay change, most urgent first, with one sentence on what is wrong.
 2. **Pay change**: the problem in plain words, then the choices. Apply a fix in one click, write a reason, or send it back. Law names and maths are in rows you open.
@@ -61,13 +59,13 @@ pay change ──► rule engine (pure TS, in the browser) ──► Finding[] (
 
   | Entity | Target (≈ Eurostat, rounded) | Generated |
   |---|---|---|
-  | DE | 18% | 18.0% |
+  | DE | 18% | 18.5% |
   | ES | 9% | 8.8% |
-  | NL | 13% | 14.0% |
+  | NL | 13% | 14.3% |
 
   The targets are approximate and should be confirmed against Eurostat `earn_gr_gpgr2` before citing. No real people are in the data.
 
-No backend and no API keys. Stack: React + TypeScript + Vite + Tailwind, deployed on Vercel.
+No backend and no API keys. Stack: React + TypeScript + Vite + Tailwind, a static site (config for Netlify and Vercel).
 
 ## 4. Real laws used
 

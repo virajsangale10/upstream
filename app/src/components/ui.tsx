@@ -6,11 +6,12 @@ import { groupOf, useStore, type Group, type Screen } from '../state/store'
 
 export const MonoChip = ({ children }: { children: ReactNode }) => <span className="font-mono text-[13px] leading-[18px] text-ink-2">{children}</span>
 
-export const Card = ({ className, children }: { className?: string; children: ReactNode }) => <div className={cn('rounded-xl border border-line bg-white', className)}>{children}</div>
+export const Card = ({ className, children, tour }: { className?: string; children: ReactNode; tour?: string }) => <div data-tour={tour} className={cn('rounded-xl border border-line bg-white', className)}>{children}</div>
 
 type Btn = { onClick?: () => void; children: ReactNode; disabled?: boolean; className?: string; type?: 'button' | 'submit' }
-export const Primary = ({ className, type = 'button', ...p }: Btn) => (
+export const Primary = ({ className, type = 'button', next, ...p }: Btn & { next?: boolean }) => (
   <button
+    data-next={next || undefined}
     type={type}
     {...p}
     className={cn(
@@ -226,7 +227,7 @@ export function Shell({ children, narrow, bar }: { children: ReactNode; narrow?:
       </header>
       <main className={cn('mx-auto flex flex-col gap-6 px-4 pt-6 sm:px-6', width, narrow ? 'sm:pt-8' : 'sm:pt-10', bar ? 'pb-44 md:pb-28' : 'pb-28')}>{children}</main>
       {bar && (
-        <div className="fixed inset-x-0 bottom-16 z-20 border-t border-line bg-white md:bottom-0 print:hidden">
+        <div data-tour="bar" className="fixed inset-x-0 bottom-16 z-20 border-t border-line bg-white md:bottom-0 print:hidden">
           <div className={cn('mx-auto flex min-h-16 items-center justify-between gap-4 px-4 py-2 sm:px-6', width)}>{bar}</div>
         </div>
       )}

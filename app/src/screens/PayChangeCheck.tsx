@@ -158,6 +158,7 @@ export default function PayChangeCheck() {
           />
         ))}
 
+      <div data-tour="details">
       <MoreGroup>
         {(t.status !== 'approved' || detailed) && <More title={passed === findings.length ? `All ${findings.length} checks passed` : `All ${findings.length} checks (${passed} passed)`}>
           <ul className="flex flex-col gap-3">
@@ -208,6 +209,7 @@ export default function PayChangeCheck() {
           {detailed && <p className="mt-3 text-[13px] text-ink-2">Reference {t.id}</p>}
         </More>}
       </MoreGroup>
+      </div>
 
       {t.status === 'open' && open.length > 0 && (
         <div className="flex flex-col gap-3">
@@ -277,7 +279,7 @@ function ChangeCard({ t }: { t: Ticket }) {
   }
   const pctTag = raise && <span className="text-[13px] font-medium text-brand">{delta >= 0 ? '+' : ''}{delta.toFixed(1)}%</span>
   return (
-    <Card className="p-4 sm:p-6">
+    <Card tour="change" className="p-4 sm:p-6">
       <h2 className="mb-4 font-semibold">The change</h2>
       <div className={cn('grid gap-4', live ? 'items-end' : 'items-center', raise ? 'grid-cols-[auto_18px_1fr] sm:grid-cols-[auto_18px_1fr_18px_1fr]' : 'grid-cols-1 sm:grid-cols-[1fr_18px_1fr]')}>
         {raise && (
@@ -339,7 +341,7 @@ const BANNER: Record<Group, string> = {
 function Banner({ g, title, children, small }: { g: Group; title: string; children?: ReactNode; small?: boolean }) {
   const { Icon, label, text } = TONE[g]
   return (
-    <section className={cn('flex gap-4 rounded-xl border p-4 sm:p-6', small && 'items-start sm:items-center', BANNER[g])}>
+    <section data-tour="problem" className={cn('flex gap-4 rounded-xl border p-4 sm:p-6', small && 'items-start sm:items-center', BANNER[g])}>
       <Icon size={22} className={cn('mt-0.5 hidden shrink-0 sm:block', text)} />
       <div className="min-w-0 flex-1">
         <p className={cn('flex items-center gap-1.5 text-[13px] leading-[18px] font-medium tracking-[0.3px] uppercase', text)}><Icon size={16} className="sm:hidden" /> {g === 'done' ? 'Approved' : label}</p>
@@ -380,7 +382,7 @@ function Problem({ f, t, compact, onPick, last, onSend, onAccept }: { f: Finding
           )}
         </Banner>
       )}
-      <section className="flex flex-col gap-4">
+      <section data-tour="options" className="flex flex-col gap-4">
         <h2 className="text-[18px] leading-6 font-semibold">{block ? 'How do you want to fix it?' : 'What do you want to do?'}</h2>
         <div className="flex flex-col gap-2">
           {fixes.map((fix) => {

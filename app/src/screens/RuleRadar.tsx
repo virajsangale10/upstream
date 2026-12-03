@@ -38,6 +38,7 @@ export default function RuleRadar() {
       <PageHeader title="What's changing, and who it affects" sub="3 changes are coming up." />
 
       <Change
+        tour="law"
         date={de ? fmtDate(de.effectiveFrom) : ''}
         title="German minimum wage goes up"
         tag="Confirmed"
@@ -152,9 +153,9 @@ export default function RuleRadar() {
   )
 }
 
-function Change({ date, title, tag, pending, open, onToggle, summary, link, children }: { date: string; title: string; tag?: string; pending?: boolean; open: boolean; onToggle: () => void; summary: string; link: string; children?: ReactNode }) {
+function Change({ tour, date, title, tag, pending, open, onToggle, summary, link, children }: { tour?: string; date: string; title: string; tag?: string; pending?: boolean; open: boolean; onToggle: () => void; summary: string; link: string; children?: ReactNode }) {
   return (
-    <Card className="p-4 sm:p-6">
+    <Card tour={tour} className="p-4 sm:p-6">
       <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
         <span className="w-[120px] shrink-0 rounded-lg border border-line bg-canvas px-2 py-2.5 text-center font-semibold">{date}</span>
         <div className="min-w-0 flex-1 basis-[260px]">

@@ -24,7 +24,7 @@ const RESULTS = [
 ]
 
 export default function Help({ tab }: { tab: 'how' | 'about' }) {
-  const { go, open, reset } = useStore()
+  const { go, open, reset, setTour } = useStore()
   const [q, setQ] = useState('')
   const words = WORDS.filter((w) => w.join(' ').toLowerCase().includes(q.trim().toLowerCase()))
   return (
@@ -63,6 +63,7 @@ export default function Help({ tab }: { tab: 'how' | 'about' }) {
               </Step>
             </div>
             <div className="flex flex-wrap gap-6">
+              <TextLink onClick={() => setTour(0)}>Show me around</TextLink>
               <TextLink onClick={() => open('PC-1042')}>Try Lena's raise</TextLink>
               <TextLink onClick={() => go('guide')}>Read the 5-minute guide</TextLink>
             </div>

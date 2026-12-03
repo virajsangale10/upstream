@@ -1,5 +1,6 @@
 import { useStore } from './state/store'
 import { Toast } from './components/ui'
+import Tour from './components/Tour'
 import Todo from './screens/Todo'
 import NewCheck from './screens/NewCheck'
 import PayChangeCheck from './screens/PayChangeCheck'
@@ -28,6 +29,7 @@ export default function App() {
     <>
       {page}
       <Toast />
+      <Tour />
     </>
   )
 }

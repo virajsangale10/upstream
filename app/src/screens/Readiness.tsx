@@ -35,7 +35,7 @@ export default function Readiness() {
       />
 
       {todo.length > 0 && (
-        <section className="flex flex-col gap-4 sm:mt-2">
+        <section data-tour="gaps" className="flex flex-col gap-4 sm:mt-2">
           <h2 className="text-[18px] leading-6 font-semibold">Do these first</h2>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {todo.map((c, i) => {

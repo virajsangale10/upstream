@@ -40,6 +40,9 @@ interface Store extends Data {
   setDetailed: (b: boolean) => void
   toast: { text: string; undo: boolean } | null
   undo: () => void
+  /** Guided tour step, or null when it is closed. */
+  tour: number | null
+  setTour: (n: number | null) => void
   closeToast: () => void
   go: (s: Screen) => void
   open: (id: string) => void
@@ -108,6 +111,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [seen, setSeen] = useState(saved?.seen ?? false)
   const [detailed, setDetailed] = useState(saved?.detailed ?? false)
   const [loc, setLoc] = useState(() => route(saved?.seen ?? false))
+  const [tour, setTour] = useState<number | null>(null)
   const [toast, setToast] = useState<Store['toast']>(null)
   const before = useRef<Data | null>(null)
 
@@ -160,6 +164,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     screen: loc.screen,
     detailed,
     setDetailed,
+    tour,
+    setTour,
     toast,
     closeToast: () => setToast(null),
     undo: () => {

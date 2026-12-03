@@ -10,7 +10,7 @@ const STEPS = [
 ] as const
 
 export default function Welcome() {
-  const { go } = useStore()
+  const { go, setTour } = useStore()
   return (
     <main className="grid min-h-screen place-items-center px-4 py-10">
       <div className="flex w-full max-w-[640px] flex-col gap-8">
@@ -27,8 +27,13 @@ export default function Welcome() {
           ))}
         </div>
         <div className="flex flex-wrap gap-4">
-          <Primary onClick={() => go('todo')}>Start with 5 examples</Primary>
-          <Outline className="px-6 py-2.5" onClick={() => go('new')}>Check my own change</Outline>
+          <Primary onClick={() => setTour(0)}>Show me around (1 minute)</Primary>
+          <Outline className="px-6 py-2.5" onClick={() => go('todo')}>
+            Start with 5 examples
+          </Outline>
+          <Outline className="px-6 py-2.5" onClick={() => go('new')}>
+            Check my own change
+          </Outline>
         </div>
         <div className="-mt-3 flex flex-col items-start gap-8">
           <TextLink onClick={() => go('about')}>About this project</TextLink>

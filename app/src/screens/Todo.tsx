@@ -10,7 +10,7 @@ import { firstName, GROUP_ORDER, groupOf, ticketFindings, useStore, type Group, 
 import { Card, PageHeader, Pill, Primary, Shell, Status, TextLink, TONE } from '../components/ui'
 
 export default function Todo() {
-  const { tickets, employees, justifications, companyName, go, open } = useStore()
+  const { tickets, employees, justifications, companyName, go, open, setTour } = useStore()
   const [filter, setFilter] = useState<Group | 'all'>('all')
   const [q, setQ] = useState('')
 
@@ -44,9 +44,14 @@ export default function Todo() {
         title={need ? `${need} pay change${need === 1 ? '' : 's'} need${need === 1 ? 's' : ''} you` : ready ? `${ready} ready to approve` : 'All done'}
         sub={`${companyName}. ${need && ready ? `${ready} more ${ready === 1 ? 'is' : 'are'} ready to approve.` : need ? '' : ready ? 'Nothing else needs you.' : 'Nothing needs you right now.'}`}
       >
-        <Primary onClick={() => go('new')} className="w-full sm:w-auto">
-          <Plus size={18} /> Check a pay change
-        </Primary>
+        <div className="flex w-full flex-col-reverse items-center gap-x-6 gap-y-3 sm:w-auto sm:flex-row">
+          <TextLink onClick={() => setTour(0)}>Show me around</TextLink>
+          <div data-tour="new" className="w-full sm:w-auto">
+            <Primary onClick={() => go('new')} className="w-full sm:w-auto">
+              <Plus size={18} /> Check a pay change
+            </Primary>
+          </div>
+        </div>
       </PageHeader>
 
       <section aria-label="Pay changes" className="flex flex-col gap-4 sm:mt-2">
@@ -67,7 +72,7 @@ export default function Todo() {
           </label>
         </div>
 
-        <ul className="flex flex-col gap-2">
+        <ul data-tour="list" className="flex flex-col gap-2">
           {shown.map(({ t, g, why }) => {
             const e = t.change.employee
             return (

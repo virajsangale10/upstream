@@ -129,5 +129,5 @@ npm install
 npm run dev      # app
 npm test         # unit tests
 npm run eval     # recall / precision
-npm run build    # production build (GitHub Pages: .github/workflows/pages.yml · Netlify: netlify.toml)
+npm run build    # production build (GitHub Pages: .github/workflows/pages.yml publishes to gh-pages · Netlify: netlify.toml)
 ```

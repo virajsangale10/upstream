@@ -1,48 +1,37 @@
 import { EU_COUNTRIES, type Employee, type Finding, type PayChange } from '../domain/types'
-import { nextVersion, valueAt, versionAt } from '../rules/packs'
-import { categoryKey, hourly, monthly, payGap, withChange } from './gap'
+import { checkPay, lawFor } from '../rules/laws'
+import { AS_OF, valueAt, versionAt } from '../rules/packs'
+import { categoryKey, monthly, payGap, withChange } from './gap'
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 
-// ---------- Germany ----------
-export function checkDeMinWage(e: Employee, date: string): Finding[] {
-  if (e.country !== 'DE') return []
-  const min = valueAt('DE_MIN_WAGE', date)
-  const h = hourly(e)
-  const out: Finding[] = []
-  if (!Number.isFinite(h)) return [{ ruleId: 'DE_MIN_WAGE', severity: 'block', facts: { hourly: null, min, missingHours: true } }]
-  out.push({ ruleId: 'DE_MIN_WAGE', severity: h < min ? 'block' : 'pass', facts: { hourly: r2(h), min, date, shortfallAnnual: h < min ? r2((min - h) * e.weeklyHours * 52) : 0 } })
-  const next = nextVersion('DE_MIN_WAGE', date)
-  if (next && typeof next.value === 'number' && h >= min) {
-    out.push({
-      ruleId: 'DE_MIN_WAGE_NEXT',
-      severity: h < next.value ? 'warning' : 'info',
-      facts: { hourly: r2(h), next: next.value, effectiveFrom: next.effectiveFrom, requiredAnnual: r2(next.value * e.weeklyHours * 52) },
-    })
+// ---------- Minimum pay, any country ----------
+export function checkMinWage(e: Employee, date: string): Finding[] {
+  const law = lawFor(e.country)
+  if (!law?.versions.length) return []
+  const facts = { country: e.country, currency: law.currency, per: law.per }
+  if (!(e.weeklyHours > 0)) return [{ ruleId: 'MIN_WAGE', severity: 'block', facts: { ...facts, missingHours: true } }]
+  const a = checkPay(law, e.annualPay, e.weeklyHours, date, AS_OF)
+  if (a.status === 'unknown') return [{ ruleId: 'MIN_WAGE', severity: 'info', facts: { ...facts, noRate: true, date } }]
+  const below = a.status === 'below'
+  const actual = r2(a.actual!)
+  const out: Finding[] = [
+    { ruleId: 'MIN_WAGE', severity: below ? 'block' : 'pass', facts: { ...facts, actual, min: a.rate!.rate, date, requiredAnnual: Math.ceil(a.required!), shortfallAnnual: below ? r2(a.required! - e.annualPay) : 0, fineToday: !!a.fineToday } },
+  ]
+  if (a.next && !below) {
+    const onNext = checkPay(law, e.annualPay, e.weeklyHours, a.next.from, AS_OF)
+    out.push({ ruleId: 'MIN_WAGE_NEXT', severity: a.status === 'later' ? 'warning' : 'info', facts: { ...facts, actual: r2(onNext.actual!), next: a.next.rate, effectiveFrom: a.next.from, requiredAnnual: Math.ceil(a.requiredNext!) } })
   }
   return out
 }
+
+// ---------- Germany ----------
 
 export function checkDeMinijob(e: Employee, date: string): Finding[] {
   if (e.country !== 'DE' || e.contract !== 'minijob') return []
   const limit = valueAt('DE_MINIJOB_LIMIT', date)
   const m = monthly(e)
   return [{ ruleId: 'DE_MINIJOB_LIMIT', severity: m > limit ? 'warning' : 'pass', facts: { monthly: r2(m), limit } }]
-}
-
-// ---------- Spain ----------
-export function checkEsExtraPayments(e: Employee): Finding[] {
-  if (e.country !== 'ES' || !e.es) return []
-  const { paymentsPerYear, prorated, agreementAllowsProration, agreement } = e.es
-  if (paymentsPerYear === 14) return [{ ruleId: 'ES_EXTRA_PAYMENTS', severity: 'pass', facts: { payments: 14 } }]
-  if (!prorated) return [{ ruleId: 'ES_EXTRA_PAYMENTS', severity: 'block', facts: { payments: paymentsPerYear, agreement } }]
-  return [
-    {
-      ruleId: 'ES_PRORRATEO',
-      severity: agreementAllowsProration ? 'pass' : 'block',
-      facts: { agreement, agreementAllowsProration },
-    },
-  ]
 }
 
 // ---------- India ----------
@@ -74,7 +63,7 @@ export function checkInWages50(e: Employee, date: string): Finding[] {
 
 /** All per-employee rules for one record on a given date. */
 export function employeeChecks(e: Employee, date: string): Finding[] {
-  return [...checkDeMinWage(e, date), ...checkDeMinijob(e, date), ...checkEsExtraPayments(e), ...checkInWages50(e, date)]
+  return [...checkMinWage(e, date), ...checkDeMinijob(e, date), ...checkInWages50(e, date)]
 }
 
 // ---------- EU Pay Transparency: Art. 10 trigger ----------
@@ -83,7 +72,12 @@ export interface EngineOptions {
   ruleDate?: string
   /** Baseline mode: fire whenever the gap is ≥ 5%, even if the change narrows it. */
   naiveGap?: boolean
+  /** Baseline mode: apply the 5% rule even to offices under 100 people. */
+  ignoreHeadcount?: boolean
 }
+
+/** Art. 9 and 10 cover employers with 100 or more workers. Each country office is treated as one employer in the demo. */
+export const ART10_MIN_HEADCOUNT = 100
 
 export function checkPayGap(change: PayChange, population: Employee[], opts: EngineOptions = {}): Finding[] {
   const e = change.employee
@@ -94,8 +88,10 @@ export function checkPayGap(change: PayChange, population: Employee[], opts: Eng
   const inCat = (p: Employee[]) => p.filter((x) => categoryKey(x) === key)
   const before = payGap(inCat(population))
   const after = payGap(inCat(withChange(population, e, change.newAnnualPay)))
-  const facts = { category: key, before: before.gapPct, after: after.gapPct, threshold, nM: after.nM, nF: after.nF }
+  const headcount = withChange(population, e, change.newAnnualPay).filter((x) => x.country === e.country).length
+  const facts = { headcount, category: key, before: before.gapPct, after: after.gapPct, threshold, nM: after.nM, nF: after.nF }
   if (after.gapPct === null) return [{ ruleId: 'EU_PTD_ART10', severity: 'info', facts: { ...facts, insufficientData: true } }]
+  if (headcount < ART10_MIN_HEADCOUNT && !opts.ignoreHeadcount) return [{ ruleId: 'EU_PTD_ART10', severity: 'info', facts: { ...facts, smallOffice: true } }]
   const absB = Math.abs(before.gapPct ?? 0)
   const absA = Math.abs(after.gapPct)
   if (absA >= threshold && (opts.naiveGap || absA > absB)) return [{ ruleId: 'EU_PTD_ART10', severity: 'warning', needsJustification: true, facts }]

@@ -4,19 +4,17 @@ import { CircleCheck, Search } from 'lucide-react'
 import { LEVELS, type Country, type Employee, type Gender, type Level, type PayChange } from '../domain/types'
 import { checkPayChange, isError } from '../engine/checks'
 import { openProblems, populationBefore } from '../engine/resolve'
+import { LAWS, lawFor } from '../rules/laws'
 import { narrator } from '../narrator/narrator'
-import { cn, COUNTRY_NAME, levelName, money } from '../lib'
+import { cn, countryName, levelName, money } from '../lib'
 import { useStore, type Group } from '../state/store'
 import { Card, DateField, inputCls, More, PageHeader, Primary, Shell, Status, Tabs, TextLink, TONE } from '../components/ui'
 
-const COUNTRIES: Country[] = ['DE', 'ES', 'NL', 'IN']
 const CHECK_NAME: Record<string, string> = {
   EU_PTD_ART10: 'Pay gap',
-  DE_MIN_WAGE: 'Minimum wage',
-  DE_MIN_WAGE_NEXT: 'Next minimum wage',
+  MIN_WAGE: 'Minimum wage',
+  MIN_WAGE_NEXT: 'Next minimum wage',
   DE_MINIJOB_LIMIT: 'Minijob limit',
-  ES_EXTRA_PAYMENTS: 'Extra payments',
-  ES_PRORRATEO: 'Extra payments',
   IN_WAGES_50: 'Basic pay share',
   IN_PF_CEILING: 'Pension fund',
   INT_RAISE_BAND: 'Company policy',
@@ -24,7 +22,7 @@ const CHECK_NAME: Record<string, string> = {
 const toNum = (s: string) => Math.round(Number(s.replace(/[^\d.]/g, ''))) || 0
 
 export default function NewCheck() {
-  const { employees, newTicket, go } = useStore()
+  const { employees, newTicket, go, myLaws } = useStore()
   const [tab, setTab] = useState<'raise' | 'offer'>('raise')
   const [start, setStart] = useState('2027-01-01')
   const [by, setBy] = useState('')
@@ -33,10 +31,10 @@ export default function NewCheck() {
   const [who, setWho] = useState<Employee | null>(null)
   const [pay, setPay] = useState('')
   // offer
-  const [f, setF] = useState({ name: '', country: 'DE' as Country, level: 'L4' as Level, role: '', hours: '40', pay: '', gender: 'X' as Gender, payments: '14', basic: '50' })
+  const [f, setF] = useState({ name: '', country: 'DE' as Country, level: 'L4' as Level, role: '', hours: '40', pay: '', gender: 'X' as Gender, basic: '50' })
   const set = (k: keyof typeof f) => (ev: { target: { value: string } }) => setF({ ...f, [k]: ev.target.value })
 
-  const hits = q.trim().length > 1 ? employees.filter((e) => `${e.name} ${e.role} ${COUNTRY_NAME[e.country]}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 6) : []
+  const hits = q.trim().length > 1 ? employees.filter((e) => `${e.name} ${e.role} ${countryName(e.country)}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 6) : []
   const enteredBy = by.trim() || 'You'
 
   const { change, missing } = useMemo((): { change: PayChange | null; missing: string } => {
@@ -59,14 +57,13 @@ export default function NewCheck() {
       role: f.role.trim(),
       level: f.level,
       country: f.country,
-      city: COUNTRY_NAME[f.country],
+      city: countryName(f.country),
       gender: f.gender,
-      currency: f.country === 'IN' ? 'INR' : 'EUR',
+      currency: lawFor(f.country)?.currency ?? 'EUR',
       annualPay: 0,
       weeklyHours: hours,
       contract: 'standard',
       owner: enteredBy,
-      ...(f.country === 'ES' ? { es: { paymentsPerYear: f.payments === '14' ? (14 as const) : (12 as const), prorated: false, agreementAllowsProration: false, agreement: 'not entered' } } : {}),
       ...(f.country === 'IN' ? { in: { basic: Math.round((n * (Number(f.basic) || 0)) / 100), da: 0, retaining: 0 } } : {}),
     }
     return { change: { kind: 'offer', employee, newAnnualPay: n, effectiveDate: start, enteredBy }, missing: '' }
@@ -119,7 +116,7 @@ export default function NewCheck() {
                       {hits.map((e) => (
                         <li key={e.id}>
                           <button type="button" onClick={() => { setWho(e); setQ(e.name); if (!pay) setPay(money(Math.round((e.annualPay * 1.05) / 100) * 100, e.currency)) }} className="w-full px-4 py-2 text-left text-[14px] hover:bg-brand-soft">
-                            <b className="font-semibold">{e.name}</b>, {e.role}, {COUNTRY_NAME[e.country]}
+                            <b className="font-semibold">{e.name}</b>, {e.role}, {countryName(e.country)}
                           </button>
                         </li>
                       ))}
@@ -146,19 +143,14 @@ export default function NewCheck() {
             <Card className="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2">
               <Field label="Name" wide><input className={inputCls} placeholder="Full name" value={f.name} onChange={set('name')} /></Field>
               <Field label="Country">
-                <select className={inputCls} value={f.country} onChange={set('country')}>{COUNTRIES.map((c) => <option key={c} value={c}>{COUNTRY_NAME[c]}</option>)}</select>
+                <select className={inputCls} value={f.country} onChange={set('country')}>{[...myLaws, ...LAWS].map((l) => <option key={l.code} value={l.code}>{l.country}</option>)}</select>
               </Field>
               <Field label="Level">
                 <select className={inputCls} value={f.level} onChange={set('level')}>{LEVELS.map((l) => <option key={l} value={l}>{levelName(l).replace('l', 'L')}</option>)}</select>
               </Field>
               <Field label="Job title" wide><input className={inputCls} placeholder="For example: Senior Engineer" value={f.role} onChange={set('role')} /></Field>
               <Field label="Weekly hours"><input className={inputCls} inputMode="decimal" value={f.hours} onChange={set('hours')} /></Field>
-              <Field label="Yearly pay"><input className={inputCls} inputMode="numeric" placeholder={f.country === 'IN' ? '₹' : '€'} value={f.pay} onChange={set('pay')} /></Field>
-              {f.country === 'ES' && (
-                <Field label="Payments a year">
-                  <select className={inputCls} value={f.payments} onChange={set('payments')}><option value="14">14</option><option value="12">12, no extra payments</option></select>
-                </Field>
-              )}
+              <Field label="Yearly pay"><input className={inputCls} inputMode="numeric" placeholder={lawFor(f.country)?.currency} value={f.pay} onChange={set('pay')} /></Field>
               {f.country === 'IN' && <Field label="Basic pay, % of total"><input className={inputCls} inputMode="numeric" value={f.basic} onChange={set('basic')} /></Field>}
               <Field label="Start date"><DateField value={start} onChange={setStart} label="Start date" /></Field>
               <Field label="Gender (optional)" wide help="Only used for the group average. You can leave this blank.">

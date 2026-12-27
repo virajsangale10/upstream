@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { BriefcaseBusiness, Clock, Info, Banknote, TrendingUp } from 'lucide-react'
 import type { Justification } from '../domain/types'
+import { reasonProblem } from '../engine/resolve'
 import { narrator } from '../narrator/narrator'
 import { cn } from '../lib'
 import { inputCls, Primary } from './ui'
@@ -17,7 +18,8 @@ export default function ReasonForm({ who, question, note, onSave }: { who: strin
   const [reason, setReason] = useState<Justification['reason']>('performance')
   const [fact, setFact] = useState('')
   const p = narrator.reasonPrompt(reason)
-  const short = fact.trim().length < 10
+  const problem = reasonProblem(reason, fact)
+  const short = problem !== null
   return (
     <form
       className="flex flex-col gap-6"
@@ -52,7 +54,7 @@ export default function ReasonForm({ who, question, note, onSave }: { who: strin
       </div>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="flex max-w-[420px] items-start gap-2 text-[13px] leading-[18px] font-medium text-ink-2">
-          <Info size={16} className="mt-px shrink-0" /> {short && fact ? 'Add a little more detail, so someone else can check it.' : note}
+          <Info size={16} className="mt-px shrink-0" /> {problem && fact ? problem : note}
         </p>
         <Primary type="submit" disabled={short}>
           Save reason

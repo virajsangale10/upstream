@@ -5,7 +5,7 @@ import type { Employee, PayChange } from '../src/domain/types'
 import { checkPayChange, isError } from '../src/engine/checks'
 import { payGap, categoryKey } from '../src/engine/gap'
 import { costToClose } from '../src/engine/readiness'
-import { fixesFor, openProblems, populationBefore } from '../src/engine/resolve'
+import { fixesFor, openProblems, populationBefore, reasonProblem, REMEDY, remedyFor } from '../src/engine/resolve'
 import { narrator } from '../src/narrator/narrator'
 
 const co = generateCompany()
@@ -25,10 +25,8 @@ describe('one-click fixes', () => {
     expect(checkPayChange(fix.change, co.employees).filter(isError)).toEqual([])
   })
   it.each([
-    ['DE_MIN_WAGE', 'set_pay'],
+    ['MIN_WAGE', 'set_pay'],
     ['DE_MINIJOB_LIMIT', 'regular_contract'],
-    ['ES_EXTRA_PAYMENTS', 'fourteen_payments'],
-    ['ES_PRORRATEO', 'fourteen_payments'],
     ['IN_WAGES_50', 'raise_basic'],
   ])('%s: the fix clears its own problem', (rule, id) => {
     const e = planted(rule)
@@ -48,15 +46,15 @@ describe('one-click fixes', () => {
   })
   it('missing hours: no guess is offered', () => {
     const c = raise({ ...hero, weeklyHours: 0 }, 84000)
-    expect(fixesFor(problem(c, 'DE_MIN_WAGE'), c, co.employees)).toEqual([])
+    expect(fixesFor(problem(c, 'MIN_WAGE'), c, co.employees)).toEqual([])
   })
 })
 
 describe('what still needs a decision', () => {
-  const block = { ruleId: 'DE_MIN_WAGE', severity: 'block' as const, facts: {} }
+  const block = { ruleId: 'MIN_WAGE', severity: 'block' as const, facts: {} }
   const gap = { ruleId: 'EU_PTD_ART10', severity: 'warning' as const, needsJustification: true, facts: {} }
   const warn = { ruleId: 'IN_WAGES_50', severity: 'warning' as const, facts: {} }
-  it('a block can never be accepted or justified away', () => expect(openProblems([block], { justified: true, accepted: ['DE_MIN_WAGE'] })).toEqual([block]))
+  it('a block can never be accepted or justified away', () => expect(openProblems([block], { justified: true, accepted: ['MIN_WAGE'] })).toEqual([block]))
   it('a gap needs a reason, not an accept', () => {
     expect(openProblems([gap], { justified: false, accepted: ['EU_PTD_ART10'] })).toEqual([gap])
     expect(openProblems([gap], { justified: true, accepted: [] })).toEqual([])
@@ -64,6 +62,26 @@ describe('what still needs a decision', () => {
   it('other warnings can be accepted', () => {
     expect(openProblems([warn], none)).toEqual([warn])
     expect(openProblems([warn], { justified: false, accepted: ['IN_WAGES_50'] })).toEqual([])
+  })
+})
+
+describe('keeping a raise that widens a gap', () => {
+  it('raising the lower-paid group really brings the gap to 4.9%', () => {
+    const hero = co.employees.find((e) => e.id === co.heroId)!
+    const r = remedyFor(raise(hero, 84000, '2027-01-01'), co.employees)!
+    const cat = co.employees.map((e) => (e.id === hero.id ? { ...e, annualPay: 84000 } : e)).filter((e) => categoryKey(e) === 'DE:L4')
+    const hours = cat.filter((e) => e.gender === r.group).reduce((s, e) => s + e.weeklyHours * 52, 0)
+    const raised = cat.map((e) => (e.gender === r.group ? { ...e, annualPay: e.annualPay + (r.cost / hours) * e.weeklyHours * 52 } : e))
+    expect(Math.abs(payGap(raised).gapPct!)).toBeCloseTo(4.9, 5)
+  })
+  it('choosing that plan settles the gap', () => {
+    const gap = { ruleId: 'EU_PTD_ART10', severity: 'warning' as const, needsJustification: true, facts: {} }
+    expect(openProblems([gap], { justified: false, accepted: [REMEDY] })).toEqual([])
+  })
+  it.each(['aaaaaaaaaaaaaaaaaa', 'she is good', 'he is a man with 5 years', 'they asked for more in 2026', 'worked very hard this year'])('refuses a weak reason: %s', (t) => expect(reasonProblem('performance', t)).not.toBeNull())
+  it('accepts a reason someone else can check', () => {
+    expect(reasonProblem('performance', 'rated "exceeds" in the 2026 review')).toBeNull()
+    expect(reasonProblem('scope', 'now leads the platform team')).toBeNull()
   })
 })
 

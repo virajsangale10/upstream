@@ -21,8 +21,8 @@ if (r.falseAlarms.length) console.log('False alarms:', r.falseAlarms.join(', '))
 console.log('\nCalibration (unadjusted mean hourly gap vs target):', JSON.stringify(co.calibration))
 
 // Baseline: a naive run-time checker (today's rules for every change; any gap ≥ 5% fires).
-const b = evaluate(co, scenarios, { ruleDate: AS_OF, naiveGap: true })
-console.log('\nBaseline (naive checker: ignores effective dates and gap direction)')
+const b = evaluate(co, scenarios, { ruleDate: AS_OF, naiveGap: true, ignoreHeadcount: true })
+console.log('\nBaseline (naive checker: ignores start dates, gap direction and company size)')
 console.log('| Rule | Caught | Missed | False positives |')
 console.log('|---|---|---|---|')
 for (const row of b.rows) console.log(`| ${row.ruleId} | ${row.tp} | ${row.fn} | ${row.fp} |`)

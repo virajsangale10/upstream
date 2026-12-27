@@ -3,6 +3,7 @@ import { generateCompany } from '../data/generate'
 import { buildScenarios } from '../data/scenarios'
 import type { Employee, Finding, Justification, PayChange } from '../domain/types'
 import { checkPayChange } from '../engine/checks'
+import { setMyLaws, type PayLaw } from '../rules/laws'
 import { openProblems, populationBefore } from '../engine/resolve'
 
 export type Screen = 'welcome' | 'todo' | 'new' | 'check' | 'radar' | 'readiness' | 'rules' | 'explain' | 'about' | 'guide'
@@ -29,6 +30,8 @@ interface Data {
   employees: Employee[]
   justifications: Justification[]
   tickets: Ticket[]
+  /** Laws the person added from their own document. */
+  myLaws: PayLaw[]
 }
 
 interface Store extends Data {
@@ -56,17 +59,19 @@ interface Store extends Data {
   sendBack: (t: Ticket, message: string) => void
   reopen: (t: Ticket) => void
   addJustification: (j: Justification) => void
+  addLaw: (l: PayLaw) => void
+  removeLaw: (code: string) => void
   reset: () => void
 }
 
 const Ctx = createContext<Store | null>(null)
-const KEY = 'upstream.v3'
+const KEY = 'upstream.v5'
 const SCREENS: Screen[] = ['welcome', 'todo', 'new', 'check', 'radar', 'readiness', 'rules', 'explain', 'about', 'guide']
 export const nowLabel = () => `Today, ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
 export const ownerName = (owner: string) => owner.replace(/\s*\(.*\)$/, '')
 export const firstName = (owner: string) => ownerName(owner).split(' ')[0]
 
-type Saved = Data & { seen: boolean; detailed: boolean }
+type Saved = Data & { detailed: boolean }
 function load(): Saved | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null')
@@ -76,9 +81,9 @@ function load(): Saved | null {
   }
 }
 
-const route = (seen: boolean): { screen: Screen; id: string | null } => {
+const route = (): { screen: Screen; id: string | null } => {
   const [s, id] = location.hash.replace(/^#\//, '').split('/')
-  return { screen: SCREENS.find((x) => x === s) ?? (seen ? 'todo' : 'welcome'), id: id || null }
+  return { screen: SCREENS.find((x) => x === s) ?? 'welcome', id: id || null }
 }
 
 const makeTicket = (n: number, change: PayChange, activity: ActivityItem[]): Ticket => ({ id: `PC-${1042 + n}`, change, original: change, status: 'open', justification: null, accepted: [], activity })
@@ -87,49 +92,50 @@ function seed(): Data {
   const company = generateCompany()
   const sc = buildScenarios(company)
   const hero = company.employees.find((e) => e.id === company.heroId)!
-  // A small, varied demo queue: a pay-gap raise, a 2027 minimum-wage trap, a fine raise, and two records with planted errors.
-  const planted = (rule: string) => company.employees.find((e) => e.id === company.planted.find((p) => p.ruleId === rule)?.id)!
+  // A small, varied demo queue: a 2027 minimum-wage trap, a pay-gap raise, a fine raise, and two records with planted errors.
+  const planted = (country: string) => company.employees.find((e) => e.country === country && company.planted.some((p) => p.id === e.id))!
   const changes: PayChange[] = [
-    { kind: 'raise', employee: hero, newAnnualPay: 84000, effectiveDate: '2027-01-01', enteredBy: hero.owner },
     sc.find((s) => s.id === 'S-D1')!.change,
+    { kind: 'raise', employee: hero, newAnnualPay: 84000, effectiveDate: '2027-01-01', enteredBy: hero.owner },
     sc.find((s) => s.id === 'S-N1')!.change,
-    ...['ES_EXTRA_PAYMENTS', 'IN_WAGES_50'].map((r) => {
-      const e = planted(r)
-      return { kind: 'raise' as const, employee: e, newAnnualPay: Math.round(e.annualPay * 1.04), effectiveDate: '2026-12-01', enteredBy: e.owner }
+    ...['FR', 'IN'].map((c) => {
+      const e = planted(c)
+      return { kind: 'raise' as const, employee: e, newAnnualPay: Math.round(e.annualPay * (c === 'FR' ? 1.01 : 1.04)), effectiveDate: '2026-12-01', enteredBy: e.owner }
     }),
   ]
   return {
     employees: company.employees,
     justifications: company.justifications,
+    myLaws: [],
     tickets: changes.map((c, i) => makeTicket(i, c, [{ who: ownerName(c.enteredBy), text: `entered a raise for ${c.employee.name}`, at: 'Today, 09:14' }])),
   }
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [saved] = useState(load)
-  const [data, setData] = useState<Data>(() => (saved ? { employees: saved.employees, justifications: saved.justifications, tickets: saved.tickets } : seed()))
-  const [seen, setSeen] = useState(saved?.seen ?? false)
+  const [data, setData] = useState<Data>(() => (saved ? { employees: saved.employees, justifications: saved.justifications, tickets: saved.tickets, myLaws: saved.myLaws ?? [] } : seed()))
+  setMyLaws(data.myLaws) // the checks look laws up by country code
   const [detailed, setDetailed] = useState(saved?.detailed ?? false)
-  const [loc, setLoc] = useState(() => route(saved?.seen ?? false))
+  const [loc, setLoc] = useState(route)
   const [tour, setTour] = useState<number | null>(null)
   const [toast, setToast] = useState<Store['toast']>(null)
   const before = useRef<Data | null>(null)
 
   useEffect(() => {
     const on = () => {
-      setLoc(route(seen))
+      setLoc(route())
       window.scrollTo(0, 0)
     }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
-  }, [seen])
+  }, [])
   useEffect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ ...data, seen, detailed }))
+      localStorage.setItem(KEY, JSON.stringify({ ...data, detailed }))
     } catch {
       /* private mode: the demo still works, it just isn't saved */
     }
-  }, [data, seen, detailed])
+  }, [data, detailed])
   useEffect(() => {
     if (!toast) return
     const id = setTimeout(() => setToast(null), 9000)
@@ -137,9 +143,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [toast])
 
   const nav = (path: string) => {
-    if (path !== 'welcome') setSeen(true)
     location.hash = `/${path}`
-    setLoc(route(true))
+    setLoc(route())
     window.scrollTo(0, 0)
   }
   /** Edits that aren't undoable drop the undo, so it can never wipe newer work. */
@@ -206,9 +211,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     reopen: (t) => act('Reopened', (d) => patch(d, t.id, (x) => ({ ...x, status: 'open', sentBackMessage: undefined, activity: log(x, 'reopened it') }))),
     addJustification: (j) => act('Reason saved as evidence', (d) => ({ ...d, justifications: [...d.justifications, j] })),
+    addLaw: (l) => quiet((d) => ({ ...d, myLaws: [l, ...d.myLaws.filter((x) => x.code !== l.code)] })),
+    removeLaw: (code) => quiet((d) => ({ ...d, myLaws: d.myLaws.filter((x) => x.code !== code) })),
     reset: () => {
       before.current = null
-      setData(seed())
+      setData((d) => ({ ...seed(), myLaws: d.myLaws }))
       nav('todo')
       setToast({ text: 'Demo is back at the start', undo: false })
     },

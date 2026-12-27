@@ -23,15 +23,15 @@ const STEPS: Step[] = [
   { screen: 'check', target: 'bar', title: 'You stay in charge', text: 'Approve stays off until the problem is settled, and the bar tells you what is missing. Upstream never changes pay by itself.', side: 'top' },
   { screen: 'radar', target: 'law', title: 'See law changes coming', text: 'Who each new law affects and what it costs. One click creates all the raises.', side: 'bottom' },
   { screen: 'readiness', target: 'gaps', title: 'Pay gaps that need a reason', text: 'Job groups where men and women are paid 5% or more apart. Write a reason, or see the cost to close the gap.', side: 'bottom' },
-  { screen: 'rules', target: 'rules', title: 'Every rule has a source', text: 'All checks come from real laws, with dates and a link you can open.', side: 'bottom' },
+  { screen: 'rules', target: 'rules', title: 'Every rule has a source', text: 'Minimum pay in 20 countries, with dates and a link you can open. You can also add a law from your own PDF or Word file.', side: 'bottom' },
   { screen: 'todo', target: 'new', title: 'Your turn', text: 'Open a pay change from the list, or check one of your own here. You can undo your last decision. To see this tour again, press "Show me around".', side: 'bottom' },
 ]
 
-/** The pay change to show: Lena's if it is still undecided, otherwise any other that needs a decision. */
+/** The pay change to show: Jonas's minimum-wage case if it is still open, otherwise any other that needs a decision. */
 function example(tickets: Ticket[], employees: Employee[]): Ticket {
   const is = (g: string) => (t: Ticket) => groupOf(t, employees) === g
   const decide = tickets.filter(is('decide'))
-  return decide.find((t) => t.id === 'PC-1042') ?? decide[0] ?? tickets.find(is('fix')) ?? tickets.find(is('ready')) ?? tickets[0]
+  return tickets.filter(is('fix')).find((t) => t.id === 'PC-1042') ?? decide[0] ?? tickets.find(is('fix')) ?? tickets.find(is('ready')) ?? tickets[0]
 }
 
 const W = 340

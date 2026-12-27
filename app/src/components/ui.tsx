@@ -1,7 +1,7 @@
 // Shared parts, measured from the Figma section "UPSTREAM UI - V2".
 import { useEffect, useState, type ReactNode } from 'react'
-import { BookOpen, Check, ChevronRight, CircleAlert, CircleCheck, CircleHelp, Clock, Landmark, ListTodo, Scale, X } from 'lucide-react'
-import { cn, fmtDate } from '../lib'
+import { BookOpen, Calculator, Check, ChevronRight, CircleAlert, CircleCheck, CircleHelp, Clock, Landmark, ListTodo, Scale, X } from 'lucide-react'
+import { cn, exact, fmtDate } from '../lib'
 import { groupOf, useStore, type Group, type Screen } from '../state/store'
 
 export const MonoChip = ({ children }: { children: ReactNode }) => <span className="font-mono text-[13px] leading-[18px] text-ink-2">{children}</span>
@@ -109,6 +109,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
 }
 
 const NAV: [Screen, string, string, typeof Check][] = [
+  ['welcome', 'Check pay', 'Check', Calculator],
   ['todo', 'To do', 'To do', ListTodo],
   ['radar', 'Law changes', 'Law changes', Landmark],
   ['readiness', 'Pay gaps', 'Pay gaps', Scale],
@@ -176,6 +177,25 @@ export const Brand = () => (
   </span>
 )
 
+export const TwoBars = ({ a, b, cur, ok }: { a: number; b: number; cur: string; ok?: boolean }) => {
+  const max = Math.max(a, b) * 1.16
+  const row = (label: string, v: number, cls: string, text: string) => (
+    <div className="grid grid-cols-[72px_1fr_auto] items-center gap-4 text-[14px]">
+      <span className={text}>{label}</span>
+      <span className="h-2.5 rounded-full bg-track"><span className={cn('block h-full rounded-full', cls)} style={{ width: `${(v / max) * 100}%` }} /></span>
+      <b className={cn('text-right font-semibold', text)}>{exact(v, cur)}</b>
+    </div>
+  )
+  return (
+    <div className="mt-4 flex flex-col gap-3 rounded-lg border border-line bg-white p-4">
+      {row("This pay", a, ok ? "bg-brand" : "bg-stop", ok ? "text-brand" : "text-stop")}
+      {row("Minimum", b, "bg-ink-2", "text-ink")}
+    </div>
+  )
+}
+
+export const FEEDBACK = 'https://virajsangale10.github.io/feedback/?p=upstream'
+
 /** Page frame: top bar on desktop, bottom tabs on a phone. */
 export function Shell({ children, narrow, bar }: { children: ReactNode; narrow?: boolean; bar?: ReactNode }) {
   const { screen, go, tickets, employees, detailed, setDetailed } = useStore()
@@ -186,11 +206,11 @@ export function Shell({ children, narrow, bar }: { children: ReactNode; narrow?:
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-line bg-white print:hidden">
         <div className="mx-auto flex h-14 max-w-[960px] items-center justify-between px-4 sm:h-16 sm:px-6">
-          <div className="flex items-center gap-8">
-            <button type="button" onClick={() => go('todo')} aria-label="Upstream, go to To do">
+          <div className="flex items-center gap-6">
+            <button type="button" onClick={() => go('welcome')} aria-label="Upstream, go to Check pay">
               <Brand />
             </button>
-            <nav aria-label="Main" className="hidden items-center gap-6 md:flex">
+            <nav aria-label="Main" className="hidden items-center gap-5 md:flex">
               {NAV.map(([s, label]) => (
                 <button
                   key={s}
@@ -225,13 +245,19 @@ export function Shell({ children, narrow, bar }: { children: ReactNode; narrow?:
           </div>
         </div>
       </header>
-      <main className={cn('mx-auto flex flex-col gap-6 px-4 pt-6 sm:px-6', width, narrow ? 'sm:pt-8' : 'sm:pt-10', bar ? 'pb-44 md:pb-28' : 'pb-28')}>{children}</main>
+      <main className={cn('mx-auto flex flex-col gap-6 px-4 pt-6 sm:px-6', width, narrow ? 'sm:pt-8' : 'sm:pt-10', bar ? 'pb-44 md:pb-28' : 'pb-28')}>{children}
+        <footer className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-4 text-[13px] leading-[18px] text-ink-2 print:hidden">
+          <a href={FEEDBACK} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">Work in payroll or HR? Tell me what is wrong or missing</a>
+          <button type="button" onClick={() => go('about')} className="font-medium text-brand hover:underline">About this project</button>
+          <span>A portfolio project by Viraj Sangale. Made-up people, published laws. Not legal advice.</span>
+        </footer>
+      </main>
       {bar && (
         <div data-tour="bar" className="fixed inset-x-0 bottom-16 z-20 border-t border-line bg-white md:bottom-0 print:hidden">
           <div className={cn('mx-auto flex min-h-16 items-center justify-between gap-4 px-4 py-2 sm:px-6', width)}>{bar}</div>
         </div>
       )}
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid h-16 grid-cols-4 border-t border-line bg-white md:hidden print:hidden">
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 grid h-16 grid-cols-5 border-t border-line bg-white md:hidden print:hidden">
         {NAV.map(([s, , short, Icon]) => (
           <button key={s} type="button" aria-current={on(s) ? 'page' : undefined} onClick={() => go(s)} className={cn('flex flex-col items-center justify-center gap-1 text-[12px] leading-4 font-medium', on(s) ? 'text-brand' : 'text-ink-2')}>
             <Icon size={20} /> {s === 'todo' && need > 0 ? `${short} (${need})` : short}

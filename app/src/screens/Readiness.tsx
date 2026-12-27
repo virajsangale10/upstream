@@ -7,7 +7,7 @@ import { allReadiness, costToClose, type EntityReadiness } from '../engine/readi
 import { GAP_TARGETS } from '../data/generate'
 import { groupName } from '../narrator/narrator'
 import { AS_OF } from '../rules/packs'
-import { cn, COUNTRY_NAME, fmtDate, levelName, money } from '../lib'
+import { cn, countryName, fmtDate, levelName, money } from '../lib'
 import { useStore } from '../state/store'
 import { Card, Modal, More, MoreGroup, Outline, PageHeader, Primary, Shell, Status } from '../components/ui'
 import ReasonForm from '../components/ReasonForm'
@@ -84,7 +84,7 @@ export default function Readiness() {
                 <th className="px-6 py-3 font-medium">Level</th>
                 {ents.map((e) => (
                   <th key={e.country} className="px-3 py-3 font-medium">
-                    {COUNTRY_NAME[e.country]}
+                    {countryName(e.country)}
                   </th>
                 ))}
               </tr>
@@ -122,7 +122,7 @@ export default function Readiness() {
           {ents.map((e) => (
             <Card key={e.country} className="p-4">
               <p className="font-semibold">
-                {COUNTRY_NAME[e.country]}, {e.headcount} people
+                {countryName(e.country)}, {e.headcount} people
               </p>
               <p className="mt-1 text-[14px] leading-5 text-ink-2">{report(e)}</p>
             </Card>
@@ -135,9 +135,9 @@ export default function Readiness() {
         <More title="How is a pay gap worked out?">
           <div className="flex flex-col gap-2 text-ink-2">
             <p>Gap = (men's average hourly pay − women's average hourly pay) ÷ men's average. We compare people in the same country and level. People whose gender is not recorded are left out of the average.</p>
-            <p>At 5% or more, the company needs a fair reason. Without one, and if it is not fixed within 6 months, EU law asks for a formal pay review (Directive 2023/970, Art. 10).</p>
+            <p>The EU rule covers employers with 100 or more people. At 5% or more, the company needs a fair reason. Without one, and if it is not fixed within 6 months, EU law asks for a formal pay review (Directive 2023/970, Art. 10).</p>
             <p>
-              The demo data is made up. It is tuned to be close to public country figures (Germany {GAP_TARGETS.DE}%, Spain {GAP_TARGETS.ES}%, Netherlands {GAP_TARGETS.NL}%).
+              The demo data is made up. It is tuned to be close to approximate country figures that I still need to confirm with Eurostat (Germany {GAP_TARGETS.DE}%, France {GAP_TARGETS.FR}%, Netherlands {GAP_TARGETS.NL}%).
             </p>
           </div>
         </More>
@@ -171,7 +171,7 @@ export default function Readiness() {
           {ents.map((e) => (
             <section key={e.country} className="mt-5 border-t border-line pt-4">
               <h3 className="mb-2 font-semibold">
-                {COUNTRY_NAME[e.country]}, {e.headcount} people. {report(e)}
+                {countryName(e.country)}, {e.headcount} people. {report(e)}
               </h3>
               <dl className="grid grid-cols-1 gap-x-8 gap-y-1 text-[14px] leading-5 sm:grid-cols-2">
                 {(

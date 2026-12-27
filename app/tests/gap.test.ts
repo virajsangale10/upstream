@@ -57,18 +57,20 @@ describe('Art. 9 reporting bands', () => {
 describe('Northwind Labs generator', () => {
   const co = generateCompany()
   it('is repeatable', () => expect(generateCompany().employees).toEqual(co.employees))
-  it('has ~300 employees across DE, ES, NL, IN', () => {
+  it('has ~300 employees across DE, FR, NL, IN', () => {
     expect(co.employees.length).toBeGreaterThanOrEqual(280)
-    expect(new Set(co.employees.map((x) => x.country))).toEqual(new Set(['DE', 'ES', 'NL', 'IN']))
+    expect(new Set(co.employees.map((x) => x.country))).toEqual(new Set(['DE', 'FR', 'NL', 'IN']))
   })
   it('calibrates each EU entity gap to within 1.5 pp of the public target', () => {
-    for (const c of ['DE', 'ES', 'NL'] as const) expect(Math.abs(co.calibration[c].actual - GAP_TARGETS[c])).toBeLessThanOrEqual(1.5)
+    for (const c of ['DE', 'FR', 'NL'] as const) expect(Math.abs(co.calibration[c].actual - GAP_TARGETS[c])).toBeLessThanOrEqual(1.5)
   })
   it('plants ~30 known errors (records + scenarios)', () => {
     const scen = buildScenarios(co)
     const n = co.planted.length + scen.filter((s) => s.expected.length).length
     expect(n).toBeGreaterThanOrEqual(28)
-    expect(scen.filter((s) => !s.expected.length)).toHaveLength(10)
+    expect(scen.filter((s) => s.id.startsWith('S-N'))).toHaveLength(10) // narrow a gap
+    expect(scen.filter((s) => s.id.startsWith('S-S'))).toHaveLength(4) // office too small for the rule
+    expect(scen.filter((s) => !s.expected.length)).toHaveLength(14)
   })
   it('eval: the engine catches every planted error with no false positives', () => {
     const r = evaluate(co, buildScenarios(co))

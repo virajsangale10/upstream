@@ -1,15 +1,8 @@
-export type Country = 'DE' | 'ES' | 'NL' | 'IN'
+export type Country = string // a code from rules/laws.ts, or a law the person added
 export type Gender = 'F' | 'M' | 'X' // X = not recorded / non-binary: excluded from gap maths, counted in coverage
 export type Level = 'L1' | 'L2' | 'L3' | 'L4' | 'L5' | 'L6'
 export const LEVELS: Level[] = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6']
-export const EU_COUNTRIES: Country[] = ['DE', 'ES', 'NL']
-
-export interface SpainSetup {
-  paymentsPerYear: 12 | 14
-  prorated: boolean // extras spread over 12 months (prorrateo)
-  agreementAllowsProration: boolean // from the collective agreement (convenio colectivo)
-  agreement: string
-}
+export const EU_COUNTRIES: Country[] = ['DE', 'FR', 'NL']
 
 export interface IndiaStructure {
   // annual amounts in INR; CTC = Employee.annualPay
@@ -26,12 +19,11 @@ export interface Employee {
   country: Country
   city: string
   gender: Gender
-  currency: 'EUR' | 'INR'
-  annualPay: number // gross annual pay (EUR) or CTC (INR)
+  currency: string
+  annualPay: number // gross annual pay (India: total cost to company)
   weeklyHours: number
   contract: 'standard' | 'minijob'
   owner: string // input owner (manager / HR partner)
-  es?: SpainSetup
   in?: IndiaStructure
 }
 

@@ -7,7 +7,7 @@ import { between, mulberry32, type Rng } from './rng'
 export const SEED = 20261128
 
 /** Approx. unadjusted gender pay gap by country, rounded (Eurostat, earn_gr_gpgr2, latest year; confirm before citing). */
-export const GAP_TARGETS: Record<'DE' | 'ES' | 'NL', number> = { DE: 18, ES: 9, NL: 13 }
+export const GAP_TARGETS: Record<'DE' | 'FR' | 'NL', number> = { DE: 18, FR: 12, NL: 13 }
 
 /** A planted error: the record (or scenario) and the rule that should catch it. */
 export interface Planted {
@@ -22,10 +22,10 @@ const NAMES: Record<Country, { F: string[]; M: string[]; last: string[] }> = {
     M: ['Tom', 'Jonas', 'Lukas', 'Felix', 'Maximilian', 'Paul', 'Leon', 'Jan', 'Tim', 'Niklas', 'Moritz', 'Elias'],
     last: ['Fischer', 'Becker', 'Wagner', 'Schulz', 'Hoffmann', 'Koch', 'Richter', 'Klein', 'Wolf', 'Neumann', 'Schwarz', 'Braun', 'Zimmermann', 'Krüger', 'Hartmann', 'Lange'],
   },
-  ES: {
-    F: ['Lucía', 'María', 'Paula', 'Laura', 'Carmen', 'Elena', 'Sara', 'Marta', 'Ana', 'Isabel', 'Irene', 'Nuria'],
-    M: ['Pablo', 'Javier', 'Daniel', 'Alejandro', 'David', 'Carlos', 'Sergio', 'Adrián', 'Manuel', 'Diego', 'Álvaro', 'Hugo'],
-    last: ['García', 'Fernández', 'López', 'Martínez', 'Sánchez', 'Pérez', 'Gómez', 'Ruiz', 'Díaz', 'Moreno', 'Romero', 'Navarro', 'Torres', 'Ramos'],
+  FR: {
+    F: ['Camille', 'Chloé', 'Inès', 'Manon', 'Léa', 'Élodie', 'Sarah', 'Claire', 'Juliette', 'Nadia', 'Margaux', 'Aurélie'],
+    M: ['Hugo', 'Antoine', 'Julien', 'Mathieu', 'Nicolas', 'Karim', 'Thomas', 'Louis', 'Romain', 'Maxime', 'Théo', 'Baptiste'],
+    last: ['Martin', 'Bernard', 'Dubois', 'Moreau', 'Laurent', 'Simon', 'Michel', 'Lefebvre', 'Leroy', 'Roux', 'Fournier', 'Girard', 'Bonnet', 'Lambert'],
   },
   NL: {
     F: ['Emma', 'Sanne', 'Lotte', 'Anouk', 'Fleur', 'Julia', 'Eva', 'Lisa', 'Noor', 'Femke'],
@@ -40,10 +40,10 @@ const NAMES: Record<Country, { F: string[]; M: string[]; last: string[] }> = {
 }
 const NEUTRAL = ['Alex', 'Sam', 'Kim', 'Robin', 'Charlie', 'Noa']
 
-const CITIES: Record<Country, string[]> = { DE: ['Berlin', 'Munich'], ES: ['Madrid', 'Barcelona'], NL: ['Amsterdam'], IN: ['Bengaluru', 'Pune'] }
+const CITIES: Record<Country, string[]> = { DE: ['Berlin', 'Munich'], FR: ['Paris', 'Lyon'], NL: ['Amsterdam'], IN: ['Bengaluru', 'Pune'] }
 const OWNERS: Record<Country, string[]> = {
   DE: ['Tom Becker (Manager)', 'Julia Hartmann (HR Partner)'],
-  ES: ['Carmen Ruiz (HR Partner)', 'Javier Torres (Manager)'],
+  FR: ['Claire Moreau (HR Partner)', 'Julien Roux (Manager)'],
   NL: ['Sanne Visser (HR Partner)'],
   IN: ['Meera Iyer (HR Partner)', 'Rohan Gupta (Recruiter)'],
 }
@@ -56,14 +56,15 @@ const ROLES: Record<Level, string[]> = {
   L6: ['Principal Engineer', 'Director of Engineering', 'VP Finance'],
 }
 
-// Full-time annual bands (DE in EUR). ES and NL scale; IN in INR CTC.
+// Full-time annual bands (DE in EUR). FR and NL scale; IN in INR CTC.
 const BAND_DE: Record<Level, [number, number]> = { L1: [31000, 37000], L2: [42000, 52000], L3: [54000, 66000], L4: [68000, 84000], L5: [88000, 108000], L6: [115000, 145000] }
-const SCALE: Record<'DE' | 'ES' | 'NL', number> = { DE: 1, ES: 0.62, NL: 0.96 }
+const SCALE: Record<'DE' | 'FR' | 'NL', number> = { DE: 1, FR: 0.9, NL: 0.96 }
 const BAND_IN: Record<Level, [number, number]> = { L1: [450000, 700000], L2: [800000, 1200000], L3: [1400000, 2200000], L4: [2400000, 3600000], L5: [3800000, 5500000], L6: [6000000, 9000000] }
+const FLOOR: Record<string, number> = { FR: 12.9, NL: 15.4 } // an hour, just above the legal minimum
 const LEVEL_MIX = [0.2, 0.25, 0.24, 0.16, 0.1, 0.05]
 
 // Categories where within-level pay for women runs lower (creates Art. 10 cases for the readiness view).
-const WEAK_CATEGORIES: Record<string, number> = { 'DE:L4': 1.06, 'DE:L5': 0.91, 'ES:L3': 0.94, 'NL:L2': 0.92 }
+const WEAK_CATEGORIES: Record<string, number> = { 'DE:L4': 1.06, 'DE:L5': 0.91, 'FR:L3': 0.94, 'NL:L2': 0.92 }
 
 interface Slot {
   level: Level
@@ -74,7 +75,7 @@ interface Slot {
   uName: [number, number]
 }
 
-const HEADCOUNT = { DE: 151, ES: 103, NL: 40, IN: 36 }
+const HEADCOUNT = { DE: 151, FR: 103, NL: 40, IN: 36 }
 
 function levelFor(r: Rng): Level {
   let u = r()
@@ -134,27 +135,19 @@ function build(country: Country, slots: Slot[], s: number, catNoise: Record<stri
     else if (sl.kind === 'minijob') annualPay = Math.round(Math.min(603, (13.95 + sl.uPos * 0.6) * hours * 52 / 12)) * 12
     else {
       const [lo, hi] = BAND_DE[sl.level]
-      const sc = SCALE[country as 'DE' | 'ES' | 'NL']
+      const sc = SCALE[country as 'DE' | 'FR' | 'NL']
       annualPay = Math.round(((lo + sl.uPos * (hi - lo)) * sc * femaleFactor * hours) / 40 / 100) * 100
     }
     const role2 = sl.kind === 'minijob' ? 'Office Assistant (Minijob)' : sl.kind === 'nearMin' ? ['Warehouse Associate', 'Support Associate', 'Office Assistant'][Math.floor(sl.uPos * 3)] : role
     const emp: Employee = { ...base, role: role2, currency: 'EUR', annualPay, weeklyHours: hours, contract: sl.kind === 'minijob' ? 'minijob' : 'standard' }
-    if (country === 'ES') {
-      const allows = sl.uPart > 0.5
-      const prorated = allows && sl.uPos > 0.7
-      emp.es = {
-        paymentsPerYear: prorated ? 12 : 14,
-        prorated,
-        agreementAllowsProration: allows,
-        agreement: allows ? 'Convenio Northwind Labs 2025 (allows prorrateo)' : 'Sector agreement (no prorrateo clause)',
-      }
-    }
+    // No one starts below the legal minimum: mistakes are planted on purpose, further down.
+    if (sl.kind === 'regular' && FLOOR[country]) emp.annualPay = Math.max(emp.annualPay, Math.ceil(FLOOR[country] * hours * 52))
     return emp
   })
 }
 
 /** Grid-search the gender skew so the entity's unadjusted gap lands closest to the public target. */
-function calibrate(country: 'DE' | 'ES' | 'NL', slots: Slot[], noise: Record<string, number>) {
+function calibrate(country: 'DE' | 'FR' | 'NL', slots: Slot[], noise: Record<string, number>) {
   let best = { s: 0, err: Infinity, emps: [] as Employee[] }
   for (let s = 0; s <= 1.5; s += 0.01) {
     const emps = build(country, slots, s, noise)
@@ -179,22 +172,18 @@ function plant(emps: Employee[], r: Rng): Planted[] {
     e.weeklyHours = 40
     e.annualPay = Math.round(between(r, 12.6, 13.8) * 40 * 52)
     return 'Hours raised to 40 but salary not updated: below €13.90/h'
-  }, 'DE_MIN_WAGE')
+  }, 'MIN_WAGE')
   // DE: minijob paid above €603/month
   take((e) => e.country === 'DE' && e.contract === 'minijob', 3, (e) => {
     e.annualPay = Math.round(between(r, 620, 690)) * 12
     return 'Minijob monthly pay above €603 limit'
   }, 'DE_MINIJOB_LIMIT')
-  // ES: 12 payments, no extras
-  take((e) => e.country === 'ES', 4, (e) => {
-    e.es = { ...e.es!, paymentsPerYear: 12, prorated: false }
-    return 'Set up with 12 payments and no extra payments'
-  }, 'ES_EXTRA_PAYMENTS')
-  // ES: prorated without an agreement that allows it
-  take((e) => e.country === 'ES' && !e.es!.agreementAllowsProration, 3, (e) => {
-    e.es = { ...e.es!, paymentsPerYear: 12, prorated: true }
-    return 'Extras prorated, but the collective agreement does not allow it'
-  }, 'ES_PRORRATEO')
+  // FR: still on a rate from before 1 December 2026
+  take((e) => e.country === 'FR' && e.level === 'L1', 7, (e) => {
+    e.weeklyHours = 35
+    e.annualPay = Math.round(between(r, 12.02, 12.31) * 35 * 52)
+    return 'Still on an old minimum wage: below €12.51/h'
+  }, 'MIN_WAGE')
   // IN: basic + DA below 50% of CTC
   take((e) => e.country === 'IN', 5, (e) => {
     e.in = { basic: Math.round(e.annualPay * between(r, 0.3, 0.42)), da: 0, retaining: 0 }
@@ -209,14 +198,14 @@ export interface Company {
   employees: Employee[]
   planted: Planted[]
   justifications: Justification[]
-  calibration: Record<'DE' | 'ES' | 'NL', { target: number; actual: number; skew: number }>
+  calibration: Record<'DE' | 'FR' | 'NL', { target: number; actual: number; skew: number }>
 }
 
 export function generateCompany(seed = SEED): Company {
   const r = mulberry32(seed)
   const employees: Employee[] = []
   const calibration = {} as Company['calibration']
-  for (const c of ['DE', 'ES', 'NL'] as const) {
+  for (const c of ['DE', 'FR', 'NL'] as const) {
     const slots = makeSlots(r, c, HEADCOUNT[c])
     const noise: Record<string, number> = {}
     for (const l of LEVELS) noise[`${c}:${l}`] = between(r, 0.975, 1.0)
@@ -245,7 +234,7 @@ export function generateCompany(seed = SEED): Company {
   // Some existing gaps already have a recorded objective justification.
   const justifications: Justification[] = [
     { categoryKey: 'NL:L6', reason: 'scope', note: 'One L6 role carries regional P&L for Benelux; documented scope difference.', date: '2026-09-14', by: 'Sanne Visser (HR Partner)' },
-    { categoryKey: 'ES:L3', reason: 'tenure', note: 'Longer average tenure in the L3 sales cohort; tenure steps per company policy.', date: '2026-10-02', by: 'Carmen Ruiz (HR Partner)' },
+    { categoryKey: 'FR:L3', reason: 'tenure', note: 'Longer average tenure in the L3 sales cohort; tenure steps per company policy.', date: '2026-10-02', by: 'Claire Moreau (HR Partner)' },
   ]
   return { name: 'Northwind Labs', heroId: hero.id, employees, planted, justifications, calibration }
 }

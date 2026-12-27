@@ -1,7 +1,8 @@
 import { EU_COUNTRIES, LEVELS, type Country, type Employee, type Justification, type Level } from '../domain/types'
-import { nextVersion, ruleById, valueAt } from '../rules/packs'
+import { lawFor, nextRate, rateAt } from '../rules/laws'
+import { ruleById, valueAt } from '../rules/packs'
 import { categoryKey, hourly, medianGap, payGap, quartileShares } from './gap'
-import { checkInWages50 } from './checks'
+import { ART10_MIN_HEADCOUNT, checkInWages50 } from './checks'
 
 // ---------- Art. 9 reporting band ----------
 export interface Band {
@@ -53,7 +54,7 @@ export function entityReadiness(country: Country, emps: Employee[], justs: Justi
     const cat = pop.filter((e) => e.level === level)
     const g = payGap(cat).gapPct
     const key = `${country}:${level}`
-    const over = g !== null && Math.abs(g) >= threshold
+    const over = pop.length >= ART10_MIN_HEADCOUNT && g !== null && Math.abs(g) >= threshold
     return { key, level, gapPct: g, n: cat.length, overThreshold: over, justified: over && justifiedKeys.has(key) }
   })
   const over = cells.filter((c) => c.overThreshold).length
@@ -91,10 +92,11 @@ export interface WageImpact {
 
 /** Employees who fall below the next DE minimum wage version, and what it costs to fix. */
 export function deMinWageImpact(emps: Employee[], date: string) {
-  const next = nextVersion('DE_MIN_WAGE', date)
-  if (!next || typeof next.value !== 'number') return null
-  const req = next.value
-  const limit = valueAt('DE_MINIJOB_LIMIT', date)
+  const law = lawFor('DE')!
+  const next = nextRate(law, date)
+  if (!next) return null
+  const req = next.rate
+  const limit = valueAt('DE_MINIJOB_LIMIT', next.from) // the limit that applies when the new wage does
   const rows: WageImpact[] = emps
     .filter((e) => e.country === 'DE' && hourly(e) < req)
     .map((e) => {
@@ -112,8 +114,8 @@ export function deMinWageImpact(emps: Employee[], date: string) {
     })
     .sort((a, b) => a.hourly - b.hourly)
   return {
-    effectiveFrom: next.effectiveFrom,
-    from: valueAt('DE_MIN_WAGE', date),
+    effectiveFrom: next.from,
+    from: rateAt(law, date)!.rate,
     to: req,
     rows,
     totalCost: rows.reduce((s, r) => s + r.annualCost, 0),

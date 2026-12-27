@@ -3,9 +3,10 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowRight, CircleCheck, Clock } from 'lucide-react'
 import type { PayChange } from '../domain/types'
 import { allReadiness, deMinWageImpact, inWagesImpact, type WageImpact } from '../engine/readiness'
-import { narrator } from '../narrator/narrator'
+import { narrator, perUnit } from '../narrator/narrator'
+import { LAWS, lawFor, nextRate, rateAt } from '../rules/laws'
 import { AS_OF, ruleById } from '../rules/packs'
-import { cn, COUNTRY_NAME, fmtDate, money } from '../lib'
+import { cn, countryName, exact, fmtDate, money } from '../lib'
 import { useStore } from '../state/store'
 import { Card, PageHeader, Primary, Shell, Status, TextLink } from '../components/ui'
 
@@ -35,7 +36,7 @@ export default function RuleRadar() {
 
   return (
     <Shell>
-      <PageHeader title="What's changing, and who it affects" sub="3 changes are coming up." />
+      <PageHeader title="What's changing, and who it affects" sub="What it means for our 330 people, then every other country we cover." />
 
       <Change
         tour="law"
@@ -53,7 +54,7 @@ export default function RuleRadar() {
               {money(de.from, 'EUR', 2)} → {money(de.to, 'EUR', 2)} an hour
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {[`${rows.length} people are below it`, `+${money(de.totalCost)} a year`, `${minis.length} of them have minijobs`].map((x) => (
+              {[`${rows.length} people are below it`, `+${money(de.totalCost)} a year`, minis.length ? `${minis.length} of them have minijobs` : `Minijobs stay under the new ${money(de.limit)} limit`].map((x) => (
                 <p key={x} className="rounded-lg border border-line bg-canvas px-4 py-3 text-[14px] leading-5 font-medium">
                   {x}
                 </p>
@@ -68,7 +69,7 @@ export default function RuleRadar() {
             ) : (
               <p className="text-ink-2">No raises left to create. The rest are on your list or have minijobs.</p>
             )}
-            {rows.some((r) => r.hourly < de.from) && <p className="text-[14px] leading-5 text-stop">{rows.filter((r) => r.hourly < de.from).length} are below today's minimum too, so their raise starts now (1 Dec 2026).</p>}
+            {rows.some((r) => r.hourly < de.from) && <p className="text-[14px] leading-5 text-stop">{rows.filter((r) => r.hourly < de.from).length} are below today's minimum too, so their raise is backdated to 1 Dec 2026.</p>}
             {minis.length > 0 && (
               <p className="text-[14px] leading-5 text-ink-2">
                 The other {minis.length} have minijobs. A raise would take them over the {money(de.limit)} monthly limit, so decide each one.{' '}
@@ -103,7 +104,7 @@ export default function RuleRadar() {
               })}
             </Table>
             {!detailed && !miniOnly && list.length > 4 && <TextLink className="sm:-ml-[144px]" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</TextLink>}
-            {detailed && <Source id="DE_MIN_WAGE" text={narrator.radarSummary({ kind: 'de_min_wage', from: de.from, to: de.to, effective: de.effectiveFrom, affected: rows.length, minijobsOver: minis.length, limit: de.limit })} />}
+            {detailed && <Source law={lawFor('DE')!} text={narrator.radarSummary({ kind: 'de_min_wage', from: de.from, to: de.to, effective: de.effectiveFrom, affected: rows.length, minijobsOver: minis.length, limit: de.limit })} />}
           </>
         )}
       </Change>
@@ -114,14 +115,13 @@ export default function RuleRadar() {
         open={false}
         onToggle={() => go('readiness')}
         link="Go to Pay gaps"
-        summary={`${inScope.length} of our ${eu.length} EU offices must report${inScope.length ? `: ${inScope.map((x) => COUNTRY_NAME[x.country]).join(', ')}` : ''}. ${noReason ? `${noReason} job group${noReason === 1 ? ' still needs' : 's still need'} a written reason.` : 'Every gap has a written reason.'}`}
+        summary={`${inScope.length} of our ${eu.length} EU offices must report${inScope.length ? `: ${inScope.map((x) => countryName(x.country)).join(', ')}` : ''}. ${noReason ? `${noReason} job group${noReason === 1 ? ' still needs' : 's still need'} a written reason.` : 'Every gap has a written reason.'}`}
       />
 
       <Change
-        date="Date not set"
+        date="Since Nov 2025"
         title="India: basic pay counts as at least half of total pay"
-        tag="Rules not final"
-        pending
+        tag="In force"
         open={card === 'in'}
         onToggle={() => setCard(card === 'in' ? null : 'in')}
         link="See who"
@@ -147,8 +147,27 @@ export default function RuleRadar() {
             )
           })}
         </Table>
-        {detailed && <Source id="IN_WAGES_50" text={narrator.radarSummary({ kind: 'in_codes', affected: ind.length, total: employees.filter((e) => e.country === 'IN').length })} />}
+        {detailed && <Source law={ruleById('IN_WAGES_50')} text={narrator.radarSummary({ kind: 'in_codes', affected: ind.length, total: employees.filter((e) => e.country === 'IN').length })} />}
       </Change>
+
+      <section className="flex flex-col gap-3 sm:mt-2">
+        <h2 className="text-[18px] leading-6 font-semibold">Minimum pay changes in the other countries</h2>
+        <Card className="divide-y divide-line">
+          {LAWS.flatMap((l) => (l.code === 'DE' ? [] : [{ l, now: rateAt(l, AS_OF), next: nextRate(l, AS_OF) }]))
+            .filter((x) => x.now && x.next)
+            .sort((a, b) => a.next!.from.localeCompare(b.next!.from) || a.l.country.localeCompare(b.l.country))
+            .map(({ l, now, next }) => (
+              <div key={l.code} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 text-[14px] leading-5 sm:grid-cols-[1.2fr_2fr_auto_auto] sm:px-6">
+                <b className="font-semibold">{l.country}</b>
+                <span className="col-span-2 row-start-2 text-ink-2 sm:col-span-1 sm:row-start-auto">
+                  {exact(now!.rate, l.currency)} → <b className="font-semibold text-ink">{perUnit(next!.rate, l.currency, l.per)}</b>
+                </span>
+                <span className="text-ink-2">{fmtDate(next!.from)}</span>
+                <a className="col-start-2 row-start-2 text-right font-medium text-brand hover:underline sm:col-start-auto sm:row-start-auto" href={l.sourceUrl} target="_blank" rel="noreferrer">Source</a>
+              </div>
+            ))}
+        </Card>
+      </section>
     </Shell>
   )
 }
@@ -203,8 +222,7 @@ const Table = ({ head, children }: { head: string[]; children: ReactNode }) => (
   </div>
 )
 
-function Source({ id, text }: { id: string; text: string[] }) {
-  const r = ruleById(id)
+function Source({ law: r, text }: { law: { law: string; sourceUrl: string; sourceName: string }; text: string[] }) {
   return (
     <div className="flex flex-col gap-2 text-[14px] leading-5 text-ink-2">
       {text.map((t) => (

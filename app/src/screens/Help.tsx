@@ -8,14 +8,14 @@ const WORDS: [string, string][] = [
   ['Pay gap', 'The percentage difference in average hourly pay between men and women in the same job group.'],
   ['Level', 'A group of jobs that need similar skill, effort and responsibility.'],
   ['Reason', 'A fair explanation for a pay difference that has nothing to do with gender. It is saved as evidence.'],
-  ['Minijob', 'A part-time job in Germany with a €603 monthly pay limit and lower social contributions.'],
+  ['Minijob', 'A part-time job in Germany with a monthly pay limit (€603 in 2026, €633 from January 2027) and lower social contributions.'],
   ['Start date', 'The day a pay change takes effect. Upstream checks the law in force on that exact day.'],
 ]
 const ABOUT: [string, string][] = [
   ['Problem', 'Pay mistakes are found days before payday, fixed in a rush, and come back next month. In one survey (HiBob), 55% called repeat errors their biggest headache. The person who made the mistake never hears about it.'],
   ['Users', 'Mainly the payroll lead: a small team, many countries. Also the managers and HR partners who enter changes, and the pay lead who reports EU pay gaps from June 2027.'],
   ['Why now', 'Under the EU Pay Transparency Directive, a pay gap of 5% or more needs a fair reason, or a formal pay review can follow. Any raise can cause one, so it should be checked when it is decided.'],
-  ['What I chose and why', 'Check the change, not the payday run. Use the law on the start date. Rules decide, and AI may only explain. Alert only when a change makes a gap worse, so people keep reading the alerts.'],
+  ['What I chose and why', 'Check the change, not the payday run. Use the law on the start date. Fixed rules decide, not AI, so every answer can be traced to a source. Alert only when a change makes a gap worse, so people keep reading the alerts.'],
 ]
 const RESULTS = [
   ['32 of 32', 'planted mistakes caught'],
@@ -43,28 +43,28 @@ export default function Help({ tab }: { tab: 'how' | 'about' }) {
           <section className="flex flex-col gap-4">
             <h2 className="display text-[26px] leading-[30px]">Spell-check, but for pay changes.</h2>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <Step text="Tom enters €84,000">
+              <Step text="Tom enters a 1% raise">
                 <span className="flex justify-between text-[13px] font-medium text-ink-2">
-                  Lena Fischer <EditNote size={18} />
+                  Jonas Hartmann <EditNote size={18} />
                 </span>
-                <b className="mt-1 block font-semibold">€72,000 → €84,000</b>
+                <b className="mt-1 block font-semibold">€28,912 → €29,201</b>
               </Step>
-              <Step tone="border-amber/25 bg-amber-bg" text="Upstream sees the gap would be 6.2%">
+              <Step tone="border-amber/25 bg-amber-bg" text="Upstream checks the law on the start date, 1 Jan 2027">
                 <span className="flex items-center gap-1.5 text-[13px] font-medium text-amber">
-                  <CircleHelp size={15} /> Decide <span className="ml-auto">6.2%</span>
+                  <CircleHelp size={15} /> Must fix <span className="ml-auto">€14.04/h</span>
                 </span>
-                <span className="mt-1 text-[14px]">5% limit crossed</span>
+                <span className="mt-1 text-[14px]">Fine today, below €14.60 in January</span>
               </Step>
               <Step tone="border-brand/20 bg-brand-soft" text="You pick a fix and approve. Upstream never changes pay by itself.">
                 <span className="flex items-center gap-1.5 text-[13px] font-medium text-brand">
-                  <CircleCheck size={15} /> Approved <span className="ml-auto">4.9%</span>
+                  <CircleCheck size={15} /> Approved <span className="ml-auto">€14.60/h</span>
                 </span>
-                <span className="mt-1 text-[14px]">Sent to payroll</span>
+                <span className="mt-1 text-[14px]">Pay set to €30,368</span>
               </Step>
             </div>
             <div className="flex flex-wrap gap-6">
               <TextLink onClick={() => setTour(0)}>Show me around</TextLink>
-              <TextLink onClick={() => open('PC-1042')}>Try Lena's raise</TextLink>
+              <TextLink onClick={() => open('PC-1042')}>Try Jonas's raise</TextLink>
               <TextLink onClick={() => go('guide')}>Read the 5-minute guide</TextLink>
             </div>
           </section>

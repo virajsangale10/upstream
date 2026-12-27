@@ -29,19 +29,19 @@ export default function Explainer() {
           </p>
           <Timeline />
           <p className="text-[13px] text-ink-3">
-            This is a real, common pain: in one survey 55% of payroll people said repeat errors are their biggest headache (HiBob).
+            One survey by HiBob, which sells HR software, says 55% name repeat errors as their biggest headache. I have not checked this with payroll teams myself yet.
           </p>
         </Section>
 
         {/* 3. New law */}
         <Section n="2" title="Why now: a new EU law about equal pay">
           <p>
-            Since June 2026, the <Term>EU Pay Transparency Directive</Term> applies in Europe. In simple words: if men and women doing the same level of work are paid differently, the company must be able to explain why.
+            Since June 2026, EU countries should have the <Term>EU Pay Transparency Directive</Term> in their own law. Many are late, so the exact rule still differs by country. In simple words: if men and women doing the same level of work are paid differently, the company must be able to explain why.
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Fact big="5%" text="If the pay gap in a group of similar jobs reaches 5% and can't be explained, the company must do a formal pay review with workers' representatives (Article 10)." />
-            <Fact big="June 2027" text="Large companies must start reporting their pay gaps publicly (Article 9)." />
-            <Fact big="Every raise" text="So every raise or offer can now push a gap over the line. Today nobody checks this when the raise is decided." />
+            <Fact big="June 2027" text="First reports for employers with 150 or more people (Article 9). From 100 people, 2031." />
+            <Fact big="Every raise" text="A raise or offer can push a gap over the line. My guess is that few teams check this when the raise is decided." />
           </div>
           <p>
             The <Term>pay gap</Term> is simple maths: compare the average hourly pay of men and women in the same group. If men average €50/h and women €47/h, the gap is 6%.
@@ -66,31 +66,31 @@ export default function Explainer() {
         </Section>
 
         {/* 5. Example */}
-        <Section n="4" title="An example you can click: Lena's raise">
+        <Section n="4" title="An example you can click: Jonas's raise">
           <p>This is the story the app opens with. All people are made up.</p>
           <div className="flex flex-col gap-2">
             <Step who="Manager" icon={<UserRound size={15} />}>
-              Tom, a manager in Germany, enters a raise for <b>Lena Fischer</b>, a level-4 engineer: <Mono>€72,000 → €84,000</Mono> a year, starting 1 Jan 2027.
+              Tom, a manager in Germany, enters a raise for <b>Jonas Hartmann</b>, a warehouse worker: <Mono>€28,912 → €29,201</Mono> a year, up 1%, starting 1 Jan 2027.
             </Step>
             <Step who="Upstream checks" icon={<Cpu size={15} />}>
               <span className="flex flex-col gap-1">
-                <span className="flex items-center gap-1.5"><CheckCircle2 size={14} className="text-[#15803d]" /> Above Germany's 2027 minimum wage (€14.60/h): fine.</span>
+                <span className="flex items-center gap-1.5"><CheckCircle2 size={14} className="text-[#15803d]" /> That is €14.04 an hour. Above today's minimum of €13.90: looks fine.</span>
                 <span className="flex items-center gap-1.5"><CheckCircle2 size={14} className="text-[#15803d]" /> Raise under 25%: no extra approval needed.</span>
-                <span className="flex items-center gap-1.5"><AlertTriangle size={14} className="text-amber" /> The pay gap for level-4 jobs in Germany goes from <Mono>4.6%</Mono> to <Mono>6.2%</Mono>. That crosses 5%.</span>
+                <span className="flex items-center gap-1.5"><AlertTriangle size={14} className="text-amber" /> But the raise starts on 1 Jan 2027, when the minimum is <Mono>€14.60</Mono>. It would be illegal on day one.</span>
               </span>
             </Step>
-            <Step who="Assistant suggests" icon={<Bot size={15} />}>
-              A raise to <Mono>€73,900</Mono> would keep the gap at 4.9%. Or keep €84,000 and write down a fair reason (for example strong performance), which is saved as evidence.
+            <Step who="The rules offer a fix" icon={<Bot size={15} />}>
+              Pay of <Mono>€30,368</Mono> a year is the lowest amount that meets the 2027 minimum for 40 hours a week.
             </Step>
             <Step who="A human decides" icon={<ShieldCheck size={15} />} last>
-              Tom adds a reason and approves, or sends it back. Upstream <b>never changes pay by itself</b>. The approved raise then shows up in the company's pay-gap readiness numbers.
+              Payroll applies the fix and approves, or sends it back to Tom. Upstream <b>never changes pay by itself</b>, and a legal minimum cannot be waved through.
             </Step>
           </div>
           <button onClick={() => open('PC-1042')} className="inline-flex w-fit items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-[14px] font-medium text-white hover:bg-[#004a44]">
-            Try Lena's raise yourself <ArrowRight size={15} />
+            Try Jonas's raise yourself <ArrowRight size={15} />
           </button>
           <p className="text-[13px] text-ink-3">
-            Why does a raise for a woman widen the gap? In this group women already earn a bit more on average, so raising one of them further widens it. The law cares about a gap in either direction.
+            A harder case is also in the list: Lena's raise, which moves a pay gap past 5%. That is not a reason to refuse it. You can explain it, or plan raises for the lower-paid group.
           </p>
         </Section>
 
@@ -103,13 +103,13 @@ export default function Explainer() {
             <Down />
             <Box icon={<Cpu size={15} />} title="3 · Checker" text="Plain if-this-then-that logic compares the change with the rules that apply on its start date. It also recalculates the pay gap before and after. Same input, same answer, every time." strong />
             <Down />
-            <Box icon={<Bot size={15} />} title="4 · Explainer" text="Turns each finding into a plain sentence and a suggested fix. Today it uses fixed templates; an AI model could replace it later. It explains, it never decides." />
+            <Box icon={<Bot size={15} />} title="4 · Explainer" text="Turns each finding into a plain sentence and a suggested fix. It uses fixed sentences, not AI. It explains, it never decides." />
             <Down />
             <Box icon={<ShieldCheck size={15} />} title="5 · Screen" text="The person sees severity, the law, and the fix. They approve, justify, or send it back." />
           </div>
           <Card className="flex flex-col gap-1.5 border-brand bg-brand-soft/40 p-4 text-[14px] leading-[21px]">
             <b>Why rules and not AI for the decision?</b>
-            <span className="text-ink-2">Pay and law must be exact and explainable. Every alert points to a real rule anyone can check. AI is used only for words, where a small mistake is harmless.</span>
+            <span className="text-ink-2">Pay and law must be exact and explainable. Every alert points to a rule anyone can check. There is no AI in this app.</span>
           </Card>
           <Card className="flex flex-col gap-1.5 p-4 text-[14px] leading-[21px]">
             <b>Why the start date matters</b>
@@ -135,7 +135,7 @@ export default function Explainer() {
             <Card className="flex flex-col gap-2 p-4">
               <b className="flex items-center gap-2 text-[14px]"><CheckCircle2 size={15} className="text-[#15803d]" /> Real</b>
               <ul className="list-disc pl-5 text-[14px] leading-[21px] text-ink-2">
-                <li>The laws: EU pay-gap rules, German minimum wage and minijob limit, Spain's 14 salary payments, India's 50% wage rule</li>
+                <li>The laws: EU pay-gap rules, minimum pay in 20 countries, the German minijob limit, India's 50% wage rule</li>
                 <li>The pay-gap maths the law describes</li>
                 <li>Country gap levels the fake data is tuned to</li>
               </ul>
@@ -152,12 +152,12 @@ export default function Explainer() {
         </Section>
 
         {/* 9. Proof */}
-        <Section n="8" title="How we know it works">
+        <Section n="8" title="What is tested, and what is not">
           <p>
-            32 mistakes were hidden on purpose in the fake data (wrong wages, wrong payment counts, raises that widen a gap, raises dated next year). Upstream caught <b className="text-ink">all 32 with zero false alarms</b>. A simpler checker that ignores start dates and gap direction caught 30 and raised one false alarm.
+            I hid mistakes in the made-up data and checked that the rules catch them all. That only shows the code does what I meant. It does not show that the rules are right for a real payroll.
           </p>
           <p className="text-[13px] text-ink-3">
-            Honest note: 100% is expected on clean test data built from the same rules. Real data is messier; that's the next test.
+            It already missed one: the first version flagged pay gaps in a 40-person office, but the rule starts at 100 people. My test had the same mistake, so it passed. Next step: a payroll person writes the test cases.
           </p>
         </Section>
 

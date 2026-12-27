@@ -5,7 +5,7 @@ import { allReadiness, deMinWageImpact } from '../engine/readiness'
 import { openProblems } from '../engine/resolve'
 import { narrator } from '../narrator/narrator'
 import { AS_OF } from '../rules/packs'
-import { COUNTRY_NAME, fmtDate, money } from '../lib'
+import { countryName, fmtDate, money } from '../lib'
 import { firstName, GROUP_ORDER, groupOf, ticketFindings, useStore, type Group, type Ticket } from '../state/store'
 import { Card, PageHeader, Pill, Primary, Shell, Status, TextLink, TONE } from '../components/ui'
 
@@ -89,7 +89,7 @@ export default function Todo() {
                   <span className="col-span-2 md:col-span-1">
                     <span className="block font-semibold">{e.name}</span>
                     <span className="block text-[14px] leading-5 text-ink-2">
-                      {e.role}, {COUNTRY_NAME[e.country]}
+                      {e.role}, {countryName(e.country)}
                     </span>
                   </span>
                   <span className="col-span-2 flex flex-wrap items-baseline justify-between gap-x-3 border-t border-line pt-2 md:col-span-1 md:block md:border-0 md:pt-0">

@@ -1,10 +1,11 @@
 // Turns a problem into changes a person can apply with one click. No text here: the Narrator words each option.
 // Every fix is re-checked before it is offered, so a fix never leaves its own problem open or creates a new block.
-import type { Employee, Finding, PayChange } from '../domain/types'
-import { valueAt } from '../rules/packs'
+import type { Employee, Finding, Justification, PayChange } from '../domain/types'
+import { categoryKey, withChange } from './gap'
+import { costToClose } from './readiness'
 import { checkPayChange, checkPayGap, isError, maxPayUnderThreshold, RAISE_BAND_PCT } from './checks'
 
-export type FixId = 'set_pay' | 'regular_contract' | 'fourteen_payments' | 'raise_basic'
+export type FixId = 'set_pay' | 'regular_contract' | 'raise_basic'
 export interface Fix {
   id: FixId
   ruleId: string
@@ -42,18 +43,14 @@ export function fixesFor(f: Finding, change: PayChange, population: Employee[]):
       if (n !== null && (change.kind !== 'raise' || n > e.annualPay)) out = [pay(n)]
       break
     }
-    case 'DE_MIN_WAGE':
-      if (!f.facts.missingHours) out = [pay(Math.ceil(valueAt('DE_MIN_WAGE', change.effectiveDate) * e.weeklyHours * 52))]
+    case 'MIN_WAGE':
+      if (!f.facts.missingHours) out = [pay(Number(f.facts.requiredAnnual))]
       break
-    case 'DE_MIN_WAGE_NEXT':
+    case 'MIN_WAGE_NEXT':
       out = [pay(Math.ceil(Number(f.facts.requiredAnnual)))]
       break
     case 'DE_MINIJOB_LIMIT':
       out = [record('regular_contract', { contract: 'standard' })]
-      break
-    case 'ES_EXTRA_PAYMENTS':
-    case 'ES_PRORRATEO':
-      if (e.es) out = [record('fourteen_payments', { es: { ...e.es, paymentsPerYear: 14, prorated: false } })]
       break
     case 'IN_WAGES_50':
       if (e.in) out = [record('raise_basic', { in: { ...e.in, basic: Math.ceil((change.newAnnualPay * Number(f.facts.threshold)) / 100) - e.in.da - e.in.retaining } })]
@@ -73,6 +70,25 @@ export function fixesFor(f: Finding, change: PayChange, population: Employee[]):
   })
 }
 
+/** Marks that the person chose to raise the lower-paid group instead of lowering this raise. */
+export const REMEDY = 'EU_PTD_ART10:remedy'
+
+/** Keep this raise and lift the lower-paid group's average until the gap is 4.9%. */
+export function remedyFor(change: PayChange, population: Employee[]) {
+  const after = withChange(population, change.employee, change.newAnnualPay)
+  return costToClose(after.filter((x) => categoryKey(x) === categoryKey(change.employee)))
+}
+
+/** What is missing from a written reason, or null if someone else could check it. */
+export function reasonProblem(reason: Justification['reason'], text: string): string | null {
+  const t = text.trim()
+  if (/\b(wom[ae]n|female|male|m[ae]n|gender|sex|pregnan\w*|maternity|paternity)\b/i.test(t)) return 'A reason cannot be about gender or family leave.'
+  if (/\b(asked for|negotiat\w*|current salary|previous salary|last salary)\b/i.test(t)) return 'Asking for more, or an earlier salary, is a weak reason under pay-equality rules. Use the job or the results.'
+  if (t.split(/\s+/).filter((w) => /\w{2,}/.test(w)).length < 4) return 'Add a little more detail, so someone else can check it.'
+  if (reason !== 'scope' && !/\d/.test(t)) return 'Add a year, rating or number, so someone else can check it.'
+  return null
+}
+
 export interface Settled {
   justified: boolean
   accepted: string[]
@@ -80,4 +96,4 @@ export interface Settled {
 
 /** Problems still waiting for a decision. Blocks can only be fixed; a gap needs a reason; other warnings can be accepted. */
 export const openProblems = (findings: Finding[], s: Settled) =>
-  findings.filter(isError).filter((f) => f.severity === 'block' || (f.needsJustification ? !s.justified : !s.accepted.includes(f.ruleId)))
+  findings.filter(isError).filter((f) => f.severity === 'block' || (f.needsJustification ? !s.justified && !s.accepted.includes(REMEDY) : !s.accepted.includes(f.ruleId)))

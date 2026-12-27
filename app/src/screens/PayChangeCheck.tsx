@@ -4,12 +4,13 @@ import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Info } from 'lucide-r
 import type { Finding } from '../domain/types'
 import { isError } from '../engine/checks'
 import { categoryKey, payGap, withChange } from '../engine/gap'
-import { fixesFor, openProblems, populationBefore } from '../engine/resolve'
+import { fixesFor, openProblems, populationBefore, REMEDY, remedyFor } from '../engine/resolve'
 import { groupName, narrator } from '../narrator/narrator'
-import { AS_OF, valueAt } from '../rules/packs'
-import { cn, COUNTRY_NAME, fmtDate, levelName, money } from '../lib'
+import { lawFor, rateAt } from '../rules/laws'
+import { AS_OF } from '../rules/packs'
+import { cn, countryName, exact, fmtDate, inCountry, levelName, money } from '../lib'
 import { firstName, groupOf, GROUP_ORDER, nowLabel, ownerName, ticketFindings, useStore, type Group, type Ticket } from '../state/store'
-import { Card, DateField, inputCls, Modal, MonoChip, More, MoreGroup, Outline, Primary, Shell, TextLink, TONE } from '../components/ui'
+import { Card, DateField, inputCls, Modal, MonoChip, More, MoreGroup, Outline, Primary, Shell, TextLink, TONE, TwoBars } from '../components/ui'
 import ReasonForm from '../components/ReasonForm'
 
 export default function PayChangeCheck() {
@@ -47,7 +48,7 @@ export default function PayChangeCheck() {
   const mine = owner === 'You'
   const passed = findings.filter((f) => !isError(f)).length
   const gap = findings.find((f) => f.ruleId === 'EU_PTD_ART10')
-  const hasGap = !!gap && !gap.facts.insufficientData
+  const hasGap = !!gap && !gap.facts.insufficientData && !gap.facts.smallOffice
   const pos = order.findIndex((x) => x.id === t.id)
   const next = order.find((x) => x.id !== t.id && ['fix', 'decide', 'ready'].includes(groupOf(x, employees)))
   const edits = describeEdits(t)
@@ -99,7 +100,7 @@ export default function PayChangeCheck() {
       <div className="flex flex-col gap-1.5">
         <h1 className="display text-[32px] leading-[38px]">{title}</h1>
         <p className="text-ink-2">
-          {e.role}, {e.level === 'L1' ? `${COUNTRY_NAME[e.country]}. ${e.weeklyHours} hours a week` : e.city}. Entered by {mine ? 'you' : ownerName(change.enteredBy)}.
+          {e.role}, {e.level === 'L1' ? `${countryName(e.country)}. ${e.weeklyHours} hours a week` : e.city}. Entered by {mine ? 'you' : ownerName(change.enteredBy)}.
         </p>
       </div>
 
@@ -113,7 +114,7 @@ export default function PayChangeCheck() {
       </div>
 
       {t.status === 'approved' && (
-        <Banner g="done" title={`Approved. ${hasGap ? `The ${levelName(e.level)} pay gap in ${COUNTRY_NAME[e.country]} ${gapNow(t, employees)}.` : 'It can go to payroll.'}`} small />
+        <Banner g="done" title={`Approved. ${hasGap ? `The ${levelName(e.level)} pay gap ${inCountry(e.country)} ${gapNow(t, employees)}.` : 'It can go to payroll.'}`} small />
       )}
       {t.status === 'sent_back' && (
         <section className="rounded-xl border border-line bg-chip p-4 sm:p-6">
@@ -172,10 +173,10 @@ export default function PayChangeCheck() {
                     <span>{isError(f) && !detailed ? n.title : `${n.title}: ${n.explanation}`}</span>
                   </span>
                   <span className="flex items-center gap-3 pl-7 text-[13px] sm:pl-0">
-                    {n.sourceUrl ? (
+                    {!f.ruleId.startsWith('INT_') ? (
                       <>
                         <MonoChip>{n.citation.replace(' · ', ', ')}</MonoChip>
-                        <a href={n.sourceUrl} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">Source</a>
+                        {n.sourceUrl && <a href={n.sourceUrl} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">Source</a>}
                       </>
                     ) : (
                       <span className="font-medium text-ink-2">Company policy, not a law</span>
@@ -257,7 +258,6 @@ function describeEdits(t: Ticket): string {
   if (c.newAnnualPay !== o.newAnnualPay) out.push(`pay from ${money(o.newAnnualPay, c.employee.currency)} to ${money(c.newAnnualPay, c.employee.currency)}`)
   if (c.effectiveDate !== o.effectiveDate) out.push(`the start from ${fmtDate(o.effectiveDate)} to ${fmtDate(c.effectiveDate)}`)
   if (c.employee.contract !== o.employee.contract) out.push('the contract to a regular one')
-  if (c.employee.es?.paymentsPerYear !== o.employee.es?.paymentsPerYear) out.push('to 14 payments a year')
   if (c.employee.in?.basic !== o.employee.in?.basic) out.push(`basic pay from ${money(o.employee.in!.basic, 'INR')} to ${money(c.employee.in!.basic, 'INR')}`)
   return out.join(', and ')
 }
@@ -359,11 +359,17 @@ function Problem({ f, t, compact, onPick, last, onSend, onAccept }: { f: Finding
   const n = narrator.explain(f)
   const fixes = useMemo(() => fixesFor(f, change, populationBefore(change, employees)), [f.ruleId, change, employees]) // eslint-disable-line react-hooks/exhaustive-deps
   const block = f.severity === 'block'
+  const remedy = f.needsJustification ? remedyFor(change, populationBefore(change, employees)) : null
   const accept = !block && !f.needsJustification ? narrator.acceptOption(f.ruleId) : null
   const owner = firstName(change.enteredBy)
   const pay = money(change.newAnnualPay, e.currency)
   const g: Group = block ? 'fix' : 'decide'
-  const fineToday = f.ruleId === 'DE_MIN_WAGE' && block && typeof f.facts.hourly === 'number' && change.effectiveDate > AS_OF && f.facts.hourly >= valueAt('DE_MIN_WAGE', AS_OF)
+  const law = lawFor(e.country)
+  const fineToday = f.ruleId === 'MIN_WAGE' && f.facts.fineToday === true && !!law
+  const fixOption = (fix: (typeof fixes)[number]) => {
+    const o = narrator.option(fix)
+    return <Option key={fix.id} title={o.title} detail={compact && o.short ? o.short : o.detail} tag={block ? 'Quickest fix' : undefined} small={compact} onClick={() => { onPick(false); editChange(t.id, fix.change, o.log) }} />
+  }
   return (
     <>
       {compact ? (
@@ -374,10 +380,10 @@ function Problem({ f, t, compact, onPick, last, onSend, onAccept }: { f: Finding
         <Banner g={g} title={n.title}>
           <p className="mt-2">{n.explanation}</p>
           {f.ruleId === 'EU_PTD_ART10' && <GapBar f={f} />}
-          {f.ruleId === 'DE_MIN_WAGE' && typeof f.facts.hourly === 'number' && <TwoBars a={f.facts.hourly} b={Number(f.facts.min)} />}
+          {f.ruleId === 'MIN_WAGE' && typeof f.facts.actual === 'number' && <TwoBars a={f.facts.actual} b={Number(f.facts.min)} cur={e.currency} />}
           {fineToday && (
             <p className="mt-3 flex items-start gap-2 text-[14px] leading-5">
-              <Info size={16} className="mt-0.5 shrink-0" /> It would be fine today ({money(valueAt('DE_MIN_WAGE', AS_OF), 'EUR', 2)}). The rule changes before this raise starts.
+              <Info size={16} className="mt-0.5 shrink-0" /> It would be fine today ({exact(rateAt(law, AS_OF)!.rate, e.currency)}). The rule changes before this raise starts.
             </p>
           )}
         </Banner>
@@ -385,10 +391,7 @@ function Problem({ f, t, compact, onPick, last, onSend, onAccept }: { f: Finding
       <section data-tour="options" className="flex flex-col gap-4">
         <h2 className="text-[18px] leading-6 font-semibold">{block ? 'How do you want to fix it?' : 'What do you want to do?'}</h2>
         <div className="flex flex-col gap-2">
-          {fixes.map((fix) => {
-            const o = narrator.option(fix)
-            return <Option key={fix.id} title={o.title} detail={compact && o.short ? o.short : o.detail} tag={block ? 'Quickest fix' : undefined} small={compact} onClick={() => { onPick(false); editChange(t.id, fix.change, o.log) }} />
-          })}
+          {!f.needsJustification && fixes.map(fixOption)}
           {f.needsJustification &&
             (compact ? (
               <div className="rounded-xl border-2 border-brand bg-white p-4 sm:p-6">
@@ -417,6 +420,14 @@ function Problem({ f, t, compact, onPick, last, onSend, onAccept }: { f: Finding
             ) : (
               <Option title={`Keep ${pay} and write a reason`} detail="We save it as evidence. Takes about a minute." onClick={() => onPick(true)} />
             ))}
+          {remedy && !compact && (
+            <Option
+              title={`Keep ${pay} and raise the lower-paid group`}
+              detail={`About ${money(Math.ceil(remedy.cost / 100) * 100, e.currency)} a year across ${remedy.people} ${remedy.group === 'F' ? 'women' : 'men'} brings the gap to 4.9%. EU law gives 6 months. Those raises need their own approval.`}
+              onClick={() => updateTicket(t.id, { accepted: [...t.accepted, REMEDY], activity: [...t.activity, { who: 'You', text: 'chose to keep the raise and plan raises for the lower-paid group', at: nowLabel() }] })}
+            />
+          )}
+          {f.needsJustification && fixes.map(fixOption)}
           {accept && <Option title={accept.title} detail={accept.detail} onClick={() => onAccept(accept.title)} />}
           {last && <Option title={owner === 'You' ? 'Set it aside for now' : `Send it back to ${owner}`} detail={owner === 'You' ? 'Keep a note of what needs to change.' : compact ? 'We write the message' : 'We write the message. You can edit it.'} small={compact} onClick={onSend} />}
         </div>
@@ -460,23 +471,6 @@ function GapBar({ f }: { f: Finding }) {
         <span className="absolute -translate-x-1/2 font-medium" style={{ left: x(limit) }}>{limit}% limit</span>
         <span>{max}%</span>
       </div>
-    </div>
-  )
-}
-
-const TwoBars = ({ a, b }: { a: number; b: number }) => {
-  const max = Math.max(a, b) * 1.16
-  const row = (label: string, v: number, cls: string, text: string) => (
-    <div className="grid grid-cols-[72px_1fr_64px] items-center gap-4 text-[14px]">
-      <span className={text}>{label}</span>
-      <span className="h-2.5 rounded-full bg-track"><span className={cn('block h-full rounded-full', cls)} style={{ width: `${(v / max) * 100}%` }} /></span>
-      <b className={cn('text-right font-semibold', text)}>{money(v, 'EUR', 2)}</b>
-    </div>
-  )
-  return (
-    <div className="mt-4 flex flex-col gap-3 rounded-lg border border-line bg-white p-4">
-      {row('This pay', a, 'bg-stop', 'text-stop')}
-      {row('Minimum', b, 'bg-brand', 'text-ink')}
     </div>
   )
 }

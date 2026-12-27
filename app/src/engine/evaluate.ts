@@ -4,7 +4,7 @@ import type { Scenario } from '../data/scenarios'
 import { checkPayChange, employeeChecks, isError, type EngineOptions } from './checks'
 
 /** Rules scored by the eval (the ones with planted errors). Info/upcoming findings are not scored. */
-export const SCORED = ['DE_MIN_WAGE', 'DE_MINIJOB_LIMIT', 'ES_EXTRA_PAYMENTS', 'ES_PRORRATEO', 'IN_WAGES_50', 'EU_PTD_ART10']
+export const SCORED = ['MIN_WAGE', 'DE_MINIJOB_LIMIT', 'IN_WAGES_50', 'EU_PTD_ART10']
 
 export interface RuleScore { ruleId: string; tp: number; fp: number; fn: number }
 
